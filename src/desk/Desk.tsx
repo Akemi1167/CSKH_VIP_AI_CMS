@@ -1,4 +1,4 @@
-import { AppstoreOutlined, AuditOutlined, BarChartOutlined, BookOutlined, CheckSquareOutlined, ClockCircleOutlined, CommentOutlined, FundOutlined, GiftOutlined, GlobalOutlined, HistoryOutlined, KeyOutlined, LayoutOutlined, LeftOutlined, LogoutOutlined, MailOutlined, MessageOutlined, PhoneOutlined, PictureOutlined, SearchOutlined, SendOutlined, SettingOutlined, ShareAltOutlined, ShopOutlined, TeamOutlined, UnorderedListOutlined, UserOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, AuditOutlined, BarChartOutlined, BookOutlined, CheckSquareOutlined, ClockCircleOutlined, CommentOutlined, FundOutlined, GiftOutlined, GlobalOutlined, HistoryOutlined, KeyOutlined, LayoutOutlined, LeftOutlined, LogoutOutlined, MailOutlined, MessageOutlined, PhoneOutlined, PictureOutlined, SafetyCertificateOutlined, SearchOutlined, SendOutlined, SettingOutlined, ShareAltOutlined, ShopOutlined, TeamOutlined, UnorderedListOutlined, UserOutlined } from "@ant-design/icons";
 import { Button, ConfigProvider, Input, Modal, Space, Spin, Switch } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import viVN from "antd/locale/vi_VN";
@@ -12,7 +12,7 @@ import { UiFrame } from "../uiFrame.tsx";
 import { ChatDock } from "./ChatDock.tsx";
 import { UploadBar } from "./UploadBar.tsx";
 import { PasswordDialog } from "./PasswordDialog.tsx";
-import { armAlertSound, askChatNotification, setDeskChromeTitle, startInboxWatch, stopInboxWatch, useInboxUnread } from "./inboxWatch.ts";
+import { armAlertSound, askChatNotification, setDeskChromeTitle, startInboxWatch, stopInboxWatch, useInboxUnread, useVerifyUnread } from "./inboxWatch.ts";
 import { DESK_TEXT, LangSwitch, deskLang, pageLabel, useDeskLang } from "./language.tsx";
 import { deskPath, deskTitle, pageFromPath, rememberPage, type DeskPage } from "./routes.ts";
 
@@ -43,6 +43,7 @@ const JournalBoard = screen(() => import("./JournalBoard.tsx").then((module) => 
 const QueueBoard = screen(() => import("./QueueBoard.tsx").then((module) => module.QueueBoard));
 const VerifyBoard = screen(() => import("./VerifyBoard.tsx").then((module) => module.VerifyBoard));
 const RateLimitBoard = screen(() => import("./RateLimitBoard.tsx").then((module) => module.RateLimitBoard));
+const SpamBoard = screen(() => import("./SpamBoard.tsx").then((module) => module.SpamBoard));
 const RewardBoard = screen(() => import("./RewardBoard.tsx").then((module) => module.RewardBoard));
 const EffectBoard = screen(() => import("./EffectBoard.tsx").then((module) => module.EffectBoard));
 const MemberWorkBoard = screen(() => import("./MemberWorkBoard.tsx").then((module) => module.MemberWorkBoard));
@@ -119,6 +120,7 @@ export function Desk(props: {
   const openPageRef = useRef<(next: DeskPage) => void>(() => undefined);
   pageRef.current = page;
   const unread = useInboxUnread();
+  const verifyUnread = useVerifyUnread();
   const endSession = useCallback(
     (notice?: string) => {
       props.onLoggedOut(notice ?? DESK_TEXT.sessionEnded[lang]);
@@ -159,13 +161,16 @@ export function Desk(props: {
     startInboxWatch(canReadAllTasks ? "staff" : canReadTeamTasks ? "team" : "own");
     const arm = () => armAlertSound();
     const openInbox = () => openPageRef.current("inbox");
+    const openVerify = () => openPageRef.current("verify");
     window.addEventListener("pointerdown", arm);
     window.addEventListener("keydown", arm);
     window.addEventListener("cskh-open-inbox", openInbox);
+    window.addEventListener("cskh-open-verify", openVerify);
     return () => {
       window.removeEventListener("pointerdown", arm);
       window.removeEventListener("keydown", arm);
       window.removeEventListener("cskh-open-inbox", openInbox);
+      window.removeEventListener("cskh-open-verify", openVerify);
       stopInboxWatch();
     };
   }, [canReadAllTasks, canReadTasks, canReadTeamTasks]);
@@ -201,6 +206,7 @@ export function Desk(props: {
     }
     if (canReadSettings) {
       settings.push({ kind: "leaf", id: "rateLimit", label: pageLabel("rateLimit"), icon: <GlobalOutlined /> });
+      settings.push({ kind: "leaf", id: "chatSpam", label: pageLabel("chatSpam"), icon: <SafetyCertificateOutlined /> });
       settings.push({ kind: "leaf", id: "chatIdle", label: pageLabel("chatIdle"), icon: <ClockCircleOutlined /> });
       settings.push({ kind: "leaf", id: "voiceLimit", label: pageLabel("voiceLimit"), icon: <PhoneOutlined /> });
       settings.push({ kind: "leaf", id: "hangupSms", label: pageLabel("hangupSms"), icon: <CommentOutlined /> });
@@ -461,7 +467,7 @@ export function Desk(props: {
         </div>
         <nav className="app-sidebar__nav">
           {menus.sections.map((section) => (
-            <MenuGroup key={section.id} title={section.label} items={section.items} page={page} panelId={panel?.id ?? null} unread={section.id === "operate" ? unread.count : 0} onLeaf={openLeaf} onBranch={openBranch} />
+            <MenuGroup key={section.id} title={section.label} items={section.items} page={page} panelId={panel?.id ?? null} unread={section.id === "operate" ? unread.count : 0} verifyUnread={section.id === "operate" ? verifyUnread.count : 0} onLeaf={openLeaf} onBranch={openBranch} />
           ))}
         </nav>
         <div className="app-sidebar__footer">
@@ -671,6 +677,9 @@ export function Desk(props: {
           {page === "rateLimit" && canReadSettings ? (
             <RateLimitBoard canWrite={canWriteSettings} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
           ) : null}
+          {page === "chatSpam" && canReadSettings ? (
+            <SpamBoard canWrite={canWriteSettings} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
+          ) : null}
           {page === "chatIdle" && canReadSettings ? (
             <ChatIdleBoard canWrite={canWriteSettings} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
           ) : null}
@@ -726,7 +735,7 @@ export function Desk(props: {
   );
 }
 
-function MenuGroup(props: { title: string; items: NavNode[]; page: DeskPage; panelId: string | null; unread: number; onLeaf: (page: DeskPage) => void; onBranch: (branch: NavBranch) => void }) {
+function MenuGroup(props: { title: string; items: NavNode[]; page: DeskPage; panelId: string | null; unread: number; verifyUnread: number; onLeaf: (page: DeskPage) => void; onBranch: (branch: NavBranch) => void }) {
   if (props.items.length === 0) {
     return null;
   }
@@ -737,7 +746,7 @@ function MenuGroup(props: { title: string; items: NavNode[]; page: DeskPage; pan
         {props.items.map((item) =>
           item.kind === "leaf" ? (
             <li key={item.id}>
-              <NavButton href={deskPath(item.id)} active={props.page === item.id} icon={item.icon} label={item.label} badge={item.id === "inbox" ? props.unread : 0} onClick={() => props.onLeaf(item.id)} />
+              <NavButton href={deskPath(item.id)} active={props.page === item.id} icon={item.icon} label={item.label} badge={item.id === "inbox" ? props.unread : item.id === "verify" ? props.verifyUnread : 0} onClick={() => props.onLeaf(item.id)} />
             </li>
           ) : (
             <li key={item.id}>

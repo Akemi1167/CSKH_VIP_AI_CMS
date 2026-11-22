@@ -44,12 +44,15 @@ export function setDeskChromeTitle(title: string): void {
 }
 
 const unread = new Map<string, UnreadChat>();
+const verifyUnread = new Map<string, UnreadChat>();
 const seenAt = new Map<string, number>();
 const seenIds = new Set<string>();
 const listeners = new Set<() => void>();
 const boards = new Set<BoardHandlers>();
 
 let snapshot: Snapshot = { count: 0, byId: unread };
+let verifySnapshot: Snapshot = { count: 0, byId: verifyUnread };
+const verifyListeners = new Set<() => void>();
 let chat: StaffChat | null = null;
 let status: "connecting" | "live" | "down" = "down";
 let watchScope: "own" | "staff" | "team" = "own";
@@ -61,12 +64,18 @@ let audio: AudioContext | null = null;
 let originalIcon = "";
 let focusVisible = false;
 let focusTaskId: string | null = null;
+let verifyFocusVisible = false;
+let verifyFocusTaskId: string | null = null;
 let lastChime = 0;
 
 const RECENT_MS = 20_000;
 
 export function useInboxUnread(): Snapshot {
   return useSyncExternalStore(subscribeInbox, getInboxSnapshot, getInboxSnapshot);
+}
+
+export function useVerifyUnread(): Snapshot {
+  return useSyncExternalStore(subscribeVerify, getVerifySnapshot, getVerifySnapshot);
 }
 
 export function subscribeInbox(listener: () => void): () => void {
@@ -76,6 +85,15 @@ export function subscribeInbox(listener: () => void): () => void {
 
 export function getInboxSnapshot(): Snapshot {
   return snapshot;
+}
+
+function subscribeVerify(listener: () => void): () => void {
+  verifyListeners.add(listener);
+  return () => verifyListeners.delete(listener);
+}
+
+function getVerifySnapshot(): Snapshot {
+  return verifySnapshot;
 }
 
 export function staffChatLive(): boolean {
@@ -103,6 +121,14 @@ export function setInboxFocus(visible: boolean, taskId: string | null): void {
   }
 }
 
+export function setVerifyFocus(visible: boolean, taskId: string | null): void {
+  verifyFocusVisible = visible;
+  verifyFocusTaskId = taskId;
+  if (visible && taskId && document.hasFocus() && !document.hidden) {
+    markVerifyRead(taskId);
+  }
+}
+
 export function reportTaskRead(taskId: string): void {
   void api(`/api/v1/tasks/${taskId}/read`, { method: "POST", body: {} }).catch(() => undefined);
 }
@@ -115,6 +141,15 @@ export function markInboxRead(taskId: string): void {
     return;
   }
   publish();
+}
+
+export function markVerifyRead(taskId: string): void {
+  seenAt.set(taskId, Math.max(seenAt.get(taskId) ?? 0, Date.now()));
+  saveSeen();
+  if (!verifyUnread.delete(taskId)) {
+    return;
+  }
+  publishVerify();
 }
 
 export function askChatNotification(): void {
@@ -205,6 +240,9 @@ function onVisible(): void {
   if (focusVisible && focusTaskId) {
     markInboxRead(focusTaskId);
   }
+  if (verifyFocusVisible && verifyFocusTaskId) {
+    markVerifyRead(verifyFocusTaskId);
+  }
   paintChrome();
 }
 
@@ -220,19 +258,26 @@ function noteCustomerMessage(event: LiveChatMessage): void {
   seenIds.add(event.message_id);
   seenAt.set(event.task_id, at);
   saveSeen();
-  const looking = focusVisible && focusTaskId === event.task_id && document.hasFocus() && !document.hidden;
+  const looking = event.verify
+    ? verifyFocusVisible && verifyFocusTaskId === event.task_id && document.hasFocus() && !document.hidden
+    : focusVisible && focusTaskId === event.task_id && document.hasFocus() && !document.hidden;
   if (looking || !isRecent(at)) {
     return;
   }
-  const previous = unread.get(event.task_id);
-  unread.set(event.task_id, {
+  const bucket = event.verify ? verifyUnread : unread;
+  const previous = bucket.get(event.task_id);
+  bucket.set(event.task_id, {
     taskId: event.task_id,
     customerRef: event.customer_ref || previous?.customerRef || guestName(),
     body: event.body,
     count: (previous?.count ?? 0) + 1,
   });
-  publish();
-  alertStaff(event.customer_ref || guestName(), event.body, event.task_id);
+  if (event.verify) {
+    publishVerify();
+  } else {
+    publish();
+  }
+  alertStaff(event.customer_ref || guestName(), event.body, event.task_id, event.verify ? "verify" : "inbox");
 }
 
 function absorb(items: TaskListItem[]): void {
@@ -272,7 +317,7 @@ function absorb(items: TaskListItem[]): void {
     publish();
   }
   if (alert) {
-    alertStaff(alert.name, alert.body, alert.taskId, false);
+    alertStaff(alert.name, alert.body, alert.taskId, "inbox", false);
   }
 }
 
@@ -304,14 +349,15 @@ async function catchUp(): Promise<void> {
   }
 }
 
-function alertStaff(name: string, body: string, taskId: string, sound = true): void {
-  const title = deskLang() === "zh" ? "新聊天" : "Chat mới";
+function alertStaff(name: string, body: string, taskId: string, area: "inbox" | "verify", sound = true): void {
+  const title = area === "verify" ? (deskLang() === "zh" ? "账户验证" : "Xác minh tài khoản") : deskLang() === "zh" ? "新聊天" : "Chat mới";
   const text = `${name}: ${body}`.slice(0, 140);
-  if ("Notification" in window && Notification.permission === "granted" && (document.hidden || !focusVisible)) {
+  const watching = area === "verify" ? verifyFocusVisible : focusVisible;
+  if ("Notification" in window && Notification.permission === "granted" && (document.hidden || !watching)) {
     const notice = new Notification(title, { body: text, tag: taskId });
     notice.onclick = () => {
       window.focus();
-      window.dispatchEvent(new Event("cskh-open-inbox"));
+      window.dispatchEvent(new Event(area === "verify" ? "cskh-open-verify" : "cskh-open-inbox"));
       notice.close();
     };
   }
@@ -367,6 +413,13 @@ function publish(): void {
   snapshot = { count: unread.size, byId: new Map(unread) };
   paintChrome();
   for (const listener of listeners) {
+    listener();
+  }
+}
+
+function publishVerify(): void {
+  verifySnapshot = { count: verifyUnread.size, byId: new Map(verifyUnread) };
+  for (const listener of verifyListeners) {
     listener();
   }
 }

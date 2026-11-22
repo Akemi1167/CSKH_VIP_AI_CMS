@@ -402,6 +402,7 @@ const AUDIT_FILTERS: { value: string; vi: string; zh: string }[] = [
   { value: "voice.test", vi: "Gọi thử AI", zh: "试呼 AI" },
   { value: "laaffic.sync", vi: "Đồng bộ Laaffic", zh: "同步 Laaffic" },
   { value: "settings.rate_limit", vi: "Cập nhật IP không bị chặn", zh: "更新不限制的 IP" },
+  { value: "settings.chat_spam", vi: "Đổi cấu hình chặn spam", zh: "修改垃圾消息拦截" },
   { value: "settings.voice_call", vi: "Đổi thời lượng cuộc gọi", zh: "修改通话时长" },
   { value: "settings.hangup_sms", vi: "Đổi tin sau cuộc gọi", zh: "修改通话后短信" },
   { value: "task.verify_claim", vi: "Nhận hội thoại xác minh", zh: "领取验证会话" },
@@ -647,6 +648,15 @@ function describeAudit(row: AuditEvent, names: Map<string, string>, tr: Tr): str
   if (row.action === "settings.rate_limit") {
     const count = numberOf(summary.count);
     return tr(`Cập nhật danh sách IP không bị chặn, còn ${count} địa chỉ.`, `已更新不限制的 IP 列表，现有 ${count} 个地址。`);
+  }
+  if (row.action === "settings.chat_spam") {
+    const burst = numberOf(summary.burst_per_second);
+    const duplicate = numberOf(summary.duplicate_limit);
+    const link = numberOf(summary.link_limit);
+    return tr(
+      `Đổi chặn spam: ${burst} tin mỗi giây, câu lặp ${duplicate}, link ${link}.`,
+      `已修改垃圾消息拦截：每秒 ${burst} 条，重复内容 ${duplicate}，链接 ${link}。`,
+    );
   }
   if (row.action === "settings.voice_call") {
     const seconds = numberOf(summary.max_call_seconds);

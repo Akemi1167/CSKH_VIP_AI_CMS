@@ -6,6 +6,7 @@ import { imageFromPaste } from "../clipboardImage.ts";
 import { formatStamp } from "../copy.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { ChatBody } from "./ChatBody.tsx";
+import { bindInboxBoard, markVerifyRead, setVerifyFocus, useVerifyUnread } from "./inboxWatch.ts";
 import { useTr } from "./language.tsx";
 
 type VerifyStatus = "QUEUED" | "ASSIGNED" | "IN_PROGRESS" | "WAITING_CUSTOMER";
@@ -70,6 +71,7 @@ function asStatus(value: string): VerifyStatus {
 
 export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
+  const pending = useVerifyUnread();
   const [items, setItems] = useState<VerifyItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
@@ -147,6 +149,29 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
   }, []);
 
   useEffect(() => {
+    setVerifyFocus(true, detail?.id ?? null);
+    return () => setVerifyFocus(false, null);
+  }, [detail?.id]);
+
+  useEffect(() => {
+    return bindInboxBoard({
+      onStatus: () => undefined,
+      onMessage: (event) => {
+        if (!event.verify || event.sender_type !== "customer") {
+          return;
+        }
+        void load().catch(() => undefined);
+        if (detailId.current === event.task_id) {
+          void readChat(event.task_id).catch(() => undefined);
+        }
+      },
+      onRead: () => undefined,
+      onTask: () => undefined,
+      onRefresh: () => undefined,
+    });
+  }, [load, readChat]);
+
+  useEffect(() => {
     const node = threadRef.current;
     if (node) {
       node.scrollTop = node.scrollHeight;
@@ -172,6 +197,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
       return;
     }
     openingId.current = row.id;
+    markVerifyRead(row.id);
     setOpening(true);
     setError(null);
     setNotice(null);
@@ -318,18 +344,22 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
         <aside className="chat-list">
           {loading ? <p className="chat-empty">{tr("Đang tải…", "加载中…")}</p> : null}
           {!loading && items.length === 0 ? <p className="chat-empty">{tr("Không có hội thoại cần xác minh.", "没有需要验证的会话。")}</p> : null}
-          {items.map((row) => (
-            <button key={row.id} type="button" className={detail?.id === row.id ? "chat-list__item chat-list__item--active" : "chat-list__item"} onClick={() => void openChat(row)}>
+          {items.map((row) => {
+            const notice = pending.byId.get(row.id);
+            const className = ["chat-list__item", detail?.id === row.id ? "chat-list__item--active" : "", notice ? "chat-list__item--unread" : ""].filter(Boolean).join(" ");
+            return (
+            <button key={row.id} type="button" className={className} onClick={() => void openChat(row)}>
               <span className="chat-list__body">
                 <span className="chat-list__top">
                   <strong>{reasonText(row.reason, tr)}</strong>
-                  <time>{formatStamp(row.received_at)}</time>
+                  {notice ? <span className="chat-unread">{notice.count}</span> : <time>{formatStamp(row.received_at)}</time>}
                 </span>
                 <span className="chat-list__preview">{row.last_message_body || enteredAccount(row) || "—"}</span>
                 <span className="chat-list__preview">{row.status === "QUEUED" ? tr("Chưa nhận", "未领取") : tr("Đang xác minh", "正在核验")} · {row.channel === "telegram" ? "Telegram" : "Web"}</span>
               </span>
             </button>
-          ))}
+            );
+          })}
         </aside>
         <div className="chat-pane">
           {detail ? (

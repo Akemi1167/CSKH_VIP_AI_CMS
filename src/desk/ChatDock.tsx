@@ -103,6 +103,9 @@ export function ChatDock(props: {
         if (active instanceof HTMLTextAreaElement) {
           caretRef.current = { el: active, start: active.selectionStart ?? active.value.length, end: active.selectionEnd ?? active.value.length };
         }
+        if (event.verify) {
+          return;
+        }
         if (scopeRef.current === "own" && pageRef.current !== "inbox" && event.sender_type === "customer") {
           seedDockBubble(event);
           return;

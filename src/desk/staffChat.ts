@@ -22,6 +22,7 @@ export type LiveChatMessage = {
   channel: string;
   client_ip?: string | null;
   client_country?: string | null;
+  verify?: boolean;
 };
 
 export type LiveChatTask = {
@@ -177,6 +178,7 @@ export class StaffChat {
         channel: frame.channel ?? "web_chat",
         client_ip: frame.client_ip ?? null,
         client_country: frame.client_country ?? null,
+        verify: frame.verify === true,
       });
       return;
     }
@@ -218,6 +220,7 @@ type Frame = {
   channel?: string;
   client_ip?: string | null;
   client_country?: string | null;
+  verify?: boolean;
   message?: string;
   message_ids?: string[];
   read_at?: string;

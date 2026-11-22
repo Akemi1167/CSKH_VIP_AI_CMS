@@ -28,6 +28,7 @@ export type DeskPage =
   | "smsHistory"
   | "voiceHistory"
   | "rateLimit"
+  | "chatSpam"
   | "chatIdle"
   | "voiceLimit"
   | "hangupSms"
@@ -65,6 +66,7 @@ export const DESK_PATH: Record<DeskPage, string> = {
   smsHistory: "/lich-su-tin",
   voiceHistory: "/lich-su-goi",
   rateLimit: "/ip",
+  chatSpam: "/chan-spam",
   chatIdle: "/thoi-gian-chat",
   voiceLimit: "/thoi-luong-goi",
   hangupSms: "/tin-sau-goi",

@@ -2253,6 +2253,20 @@ a {
   font-size: 13px;
 }
 
+.spam-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px 24px;
+  max-width: 880px;
+  margin-top: 16px;
+}
+
+.spam-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .webhook-card {
   margin-bottom: 16px;
 }

@@ -85,6 +85,7 @@ const PAGE_LABEL: Record<DeskPage, { vi: string; zh: string }> = {
   smsHistory: { vi: "Lịch sử tin nhắn", zh: "短信记录" },
   voiceHistory: { vi: "Lịch sử cuộc gọi", zh: "通话记录" },
   rateLimit: { vi: "Không chặn IP", zh: "不限制IP" },
+  chatSpam: { vi: "Chặn spam", zh: "拦截垃圾消息" },
   chatIdle: { vi: "Thời gian chat", zh: "聊天时长" },
   voiceLimit: { vi: "Thời lượng cuộc gọi", zh: "通话时长" },
   hangupSms: { vi: "Tin sau cuộc gọi", zh: "通话后短信" },
