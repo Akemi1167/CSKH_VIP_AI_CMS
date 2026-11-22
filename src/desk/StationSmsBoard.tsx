@@ -181,7 +181,7 @@ function TestSms(props: { onUnauthorized: () => void; onMfaSetup: () => void }) 
         {tr("Gửi thử một tin", "试发一条短信")}
       </Typography.Title>
       <p className="page-note" style={{ marginTop: 0 }}>
-        {tr("Gửi một SMS tới số bạn nhập, từ 8 giờ đến 21 giờ giờ Việt Nam. Mỗi lần cách nhau 30 giây.", "向你输入的号码发送一条短信，时间为越南时间 8 点至 21 点。每次间隔 30 秒。")}
+        {tr("Gửi một SMS tới số bạn nhập, bất kỳ giờ nào. Mỗi lần cách nhau 30 giây.", "向你输入的号码发送一条短信，全天可发。每次间隔 30 秒。")}
       </p>
       <ErrorAlert error={error} />
       {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
