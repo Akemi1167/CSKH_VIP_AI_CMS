@@ -106,7 +106,7 @@ export function ChatDock(props: {
         if (event.verify) {
           return;
         }
-        if (scopeRef.current === "own" && pageRef.current !== "inbox" && event.sender_type === "customer") {
+        if (scopeRef.current !== "staff" && pageRef.current !== "inbox" && event.sender_type === "customer") {
           seedDockBubble(event);
           return;
         }
