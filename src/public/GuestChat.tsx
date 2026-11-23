@@ -131,7 +131,7 @@ export function GuestChat() {
     pendingRef.current = [];
     socketRef.current?.close();
     try {
-      const issued = await api<GuestTicket & { verified?: boolean; account?: string; site?: string }>("/api/v1/chat/guest", {
+      const issued = await api<GuestTicket & { verified?: boolean; account?: string; site?: string; notice?: string }>("/api/v1/chat/guest", {
         method: "POST",
         body: {
           account: session.account,
@@ -147,11 +147,8 @@ export function GuestChat() {
         invite: session.invite,
       };
       const note = COPY[langRef.current];
-      setCheckNote(
-        (issued.verified ? note.matched : note.unknown)
-          .replace("{account}", next.account)
-          .replace("{site}", next.site),
-      );
+      const result = (issued.verified ? note.matched : note.unknown).replace("{account}", next.account).replace("{site}", next.site);
+      setCheckNote(issued.notice ? `${result}\n${issued.notice}` : result);
       saved.current = next;
       localStorage.setItem(STORAGE, JSON.stringify(next));
       uploadTokenRef.current = issued.upload_token;
@@ -262,7 +259,7 @@ export function GuestChat() {
         setAvatarTick(Date.now());
         return;
       }
-      if (frame.type === "message" && frame.message_id && frame.sender_type === "agent" && (frame.body || frame.image_url)) {
+      if (frame.type === "message" && frame.message_id && (frame.sender_type === "agent" || frame.sender_type === "bot") && (frame.body || frame.image_url)) {
         const id = frame.message_id;
         const body = frame.body || "";
         const createdAt = frame.created_at || new Date().toISOString();
