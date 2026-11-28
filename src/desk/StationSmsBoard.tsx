@@ -216,7 +216,6 @@ type RosterRow = { line: number; account: string; phone: string; tier: string; s
 function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
   const [lines, setLines] = useState("");
-  const [body, setBody] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -325,7 +324,6 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
   }
 
   async function submit() {
-    const text = body.trim();
     const roster = parseBulkRoster(lines, tr);
     const recipients = lines
       .split(/\r?\n/)
@@ -343,14 +341,6 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
       setFieldError(tr("Mỗi lần gửi tối đa 100 người.", "每次最多发送 100 人。"));
       return;
     }
-    if (text.length === 0) {
-      setFieldError(tr("Cần nội dung tin.", "请填写短信内容。"));
-      return;
-    }
-    if (text.includes("{link}")) {
-      setFieldError(tr("Tin hàng loạt không gắn {link}.", "群发短信不能包含 {link}。"));
-      return;
-    }
     setFieldError(null);
     setError(null);
     setNotice(null);
@@ -358,7 +348,7 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
     try {
       const result = await api<{ sent: number; failed: number }>("/api/v1/admin/sms/bulk", {
         method: "POST",
-        body: roster.rows ? { body: text, rows: roster.rows } : { body: text, lines: recipients },
+        body: roster.rows ? { rows: roster.rows } : { lines: recipients },
       });
       setLines("");
       setNotice(tr(`Đã gửi ${result.sent}. Thất bại ${result.failed}.`, `已发送 ${result.sent}。失败 ${result.failed}。`));
@@ -392,8 +382,8 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
       </Typography.Title>
       <p className="page-note" style={{ marginTop: 0 }}>
         {tr(
-          "Nhập file giống danh sách gọi. Có trong danh sách thì gửi, không cần đồng ý SMS. Kho data, đang chặn hoặc đã nhận tin trong 7 ngày sẽ hiện thất bại và không gửi. Số được che.",
-          "导入与群呼相同的名单。名单中的人会收到短信，无需同意。数据集中库、已屏蔽或 7 天内已收过短信的人会显示失败且不会发送。号码已掩码。",
+          "Nhập file giống danh sách gọi. Nội dung lấy từ mẫu tin của từng đài, giống phần cấu hình phía dưới. Có trong danh sách thì gửi, không cần đồng ý SMS. Đài chưa có mẫu, kho data, đang chặn hoặc đã nhận tin trong 7 ngày sẽ hiện thất bại. Số được che.",
+          "导入与群呼相同的名单。内容取自各站点短信模板，与下方配置相同。名单中的人会收到短信，无需同意。站点没有模板、在数据集中库、已屏蔽或 7 天内已收过短信的人会显示失败。号码已掩码。",
         )}
       </p>
       <ErrorAlert error={error} />
@@ -425,10 +415,7 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
             ) : null}
             <Input.TextArea rows={5} value={lines} onChange={(event) => setLines(event.target.value)} />
           </Form.Item>
-          <Form.Item label={tr("Nội dung", "内容")}>
-            <Input.TextArea rows={3} value={body} maxLength={320} onChange={(event) => setBody(event.target.value)} />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" loading={sending} disabled={lines.trim().length === 0 || body.trim().length === 0}>
+          <Button type="primary" htmlType="submit" loading={sending} disabled={lines.trim().length === 0}>
             {tr("Gửi hàng loạt", "群发")}
           </Button>
         </Form>
@@ -473,6 +460,10 @@ function bulkReason(reason: string | null, tr: (vi: string, zh: string) => strin
       return tr("Không gọi được nhà mạng", "无法连接运营商");
     case "station":
       return tr("Đài không còn mở", "站点未开放");
+    case "no_template":
+      return tr("Đài chưa có nội dung tin", "站点还没有短信内容");
+    case "no_link":
+      return tr("Mẫu có {link} nhưng chưa có link đích", "模板含 {link} 但没有目标链接");
     default:
       return "—";
   }
