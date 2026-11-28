@@ -633,7 +633,7 @@ export function Desk(props: {
             <MediaBoard canWrite={canWriteSettings} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
           ) : null}
           {page === "stationSms" && canReadCampaigns ? (
-            <StationSmsBoard canWrite={canCreateCampaigns} canTest={canLaunchCampaigns} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
+            <StationSmsBoard canWrite={canCreateCampaigns} canTest={canLaunchCampaigns} canImport={canImportCustomers} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
           ) : null}
           {page === "callTasks" && canReadCampaigns ? (
             <CampaignBoard
