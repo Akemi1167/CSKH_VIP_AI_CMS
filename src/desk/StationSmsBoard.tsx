@@ -4,7 +4,6 @@ import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, toApiUrl } from "../api.ts";
 import { formatStamp } from "../copy.ts";
-import { LaafficWebhooks } from "./LaafficWebhooks.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager, clientPagination } from "./pager.tsx";
 import { ErrorAlert } from "../ui.tsx";
@@ -98,8 +97,6 @@ export function StationSmsBoard(props: { canWrite: boolean; canTest: boolean; ca
           <Typography.Text type="secondary">{tr("Mẫu SMS của từng hậu đài. Chiến dịch để trống nội dung sẽ dùng mẫu của đài đó.", "各站点的短信模板。活动内容留空时会使用该站点的模板。")}</Typography.Text>
         </div>
       </div>
-      <LaafficWebhooks onUnauthorized={props.onUnauthorized} onMfaSetup={props.onMfaSetup} />
-      {props.canTest ? <TestSms onUnauthorized={props.onUnauthorized} onMfaSetup={props.onMfaSetup} /> : null}
       <BulkSms canSend={props.canTest} canImport={props.canImport} onUnauthorized={props.onUnauthorized} onMfaSetup={props.onMfaSetup} />
       {error ? <ErrorAlert error={error} /> : null}
       {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
@@ -118,82 +115,6 @@ export function StationSmsBoard(props: { canWrite: boolean; canTest: boolean; ca
         />
       ) : null}
     </section>
-  );
-}
-
-function TestSms(props: { onUnauthorized: () => void; onMfaSetup: () => void }) {
-  const tr = useTr();
-  const [phone, setPhone] = useState("");
-  const [body, setBody] = useState("");
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-
-  async function submit() {
-    const number = phone.trim();
-    const text = body.trim();
-    if (number.length < 8) {
-      setFieldError(tr("Cần số điện thoại Việt Nam.", "请填写越南电话号码。"));
-      return;
-    }
-    if (text.length === 0) {
-      setFieldError(tr("Cần nội dung tin.", "请填写短信内容。"));
-      return;
-    }
-    if (text.includes("{link}")) {
-      setFieldError(tr("Tin thử không gắn {link}.", "试发短信不能包含 {link}。"));
-      return;
-    }
-    setFieldError(null);
-    setError(null);
-    setNotice(null);
-    setSending(true);
-    try {
-      const result = await api<{ provider_ref: string }>("/api/v1/admin/sms/test", {
-        method: "POST",
-        body: { phone: number, body: text },
-      });
-      setPhone("");
-      setNotice(tr(`Đã gửi tin thử. Mã nhà mạng: ${result.provider_ref}.`, `试发短信已发送。运营商编号：${result.provider_ref}。`));
-    } catch (caught) {
-      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gửi được tin thử", "无法发送试发短信"), "");
-      if (problem.status === 401) {
-        props.onUnauthorized();
-        return;
-      }
-      if (problem.code === "mfa_setup_required") {
-        props.onMfaSetup();
-        return;
-      }
-      setError(problem);
-    } finally {
-      setSending(false);
-    }
-  }
-
-  return (
-    <div className="shift-form" style={{ marginBottom: 16, maxWidth: 520 }}>
-      <Typography.Title level={5} style={{ marginTop: 0 }}>
-        {tr("Gửi thử một tin", "试发一条短信")}
-      </Typography.Title>
-      <p className="page-note" style={{ marginTop: 0 }}>
-        {tr("Gửi một SMS tới số bạn nhập, bất kỳ giờ nào. Mỗi lần cách nhau 30 giây.", "向你输入的号码发送一条短信，全天可发。每次间隔 30 秒。")}
-      </p>
-      <ErrorAlert error={error} />
-      {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
-      <Form layout="vertical" requiredMark={false} onFinish={() => void submit()}>
-        <Form.Item label={tr("Số điện thoại", "电话号码")} validateStatus={fieldError ? "error" : ""} help={fieldError || tr("Nhập số di động, ví dụ 0901234567.", "输入手机号，例如 0901234567。")}>
-          <Input value={phone} maxLength={20} inputMode="tel" autoComplete="off" onChange={(event) => setPhone(event.target.value)} />
-        </Form.Item>
-        <Form.Item label={tr("Nội dung", "内容")}>
-          <Input.TextArea rows={3} value={body} maxLength={320} onChange={(event) => setBody(event.target.value)} />
-        </Form.Item>
-        <Button type="primary" htmlType="submit" loading={sending} disabled={phone.trim().length === 0 || body.trim().length === 0}>
-          {tr("Gửi thử", "试发")}
-        </Button>
-      </Form>
-    </div>
   );
 }
 
