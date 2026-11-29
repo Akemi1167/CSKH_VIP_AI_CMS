@@ -29,28 +29,28 @@
 
 html[data-theme="light"] {
   color-scheme: light;
-  --c-bg: #f3f5f8;
-  --c-fg: #1c2430;
-  --c-muted: #5c6778;
-  --c-subtle: #6b7585;
-  --c-nav: #3d4756;
-  --c-preview: #3d4756;
-  --c-strong: #1c2430;
+  --c-bg: #e6ebf2;
+  --c-fg: #111827;
+  --c-muted: #374151;
+  --c-subtle: #4b5563;
+  --c-nav: #1f2937;
+  --c-preview: #1f2937;
+  --c-strong: #0f172a;
   --c-brand: #14532d;
   --c-card: #ffffff;
-  --c-border: #e3e7ee;
+  --c-border: #c3ccd6;
   --c-input: #ffffff;
   --c-sidebar: #ffffff;
-  --c-sidebar-border: #e6eaf0;
-  --c-line: #e6eaf0;
-  --c-elevated: #f7f8fb;
-  --c-sunken: #eef1f6;
-  --c-pin: #eef1f6;
-  --c-avatar: #e7f6ee;
-  --c-scrollbar: #c5ccd6;
-  --c-hover: rgba(22, 163, 74, 0.08);
-  --c-grid: rgba(28, 36, 48, 0.045);
-  --c-primary-light: #15803d;
+  --c-sidebar-border: #c3ccd6;
+  --c-line: #d0d7e2;
+  --c-elevated: #f4f7fb;
+  --c-sunken: #e3e9f2;
+  --c-pin: #e3e9f2;
+  --c-avatar: #d8f3e4;
+  --c-scrollbar: #8b97a8;
+  --c-hover: rgba(20, 83, 45, 0.1);
+  --c-grid: rgba(17, 24, 39, 0.07);
+  --c-primary-light: #166534;
 }
 
 * {
@@ -69,6 +69,16 @@ body {
   margin: 0;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+html[data-theme="light"] body {
+  -webkit-font-smoothing: auto;
+}
+
+html[data-theme="light"] .nav-link__icon,
+html[data-theme="light"] .sidebar-user__avatar,
+html[data-theme="light"] .text-button {
+  color: #166534;
 }
 
 a {
@@ -123,17 +133,22 @@ a {
 .brand-word {
   display: block;
   margin: 0;
-  padding: 0 0.25rem;
   font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--c-brand);
 }
 
+.brand-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 10px;
+}
+
 .app-sidebar__brand p,
 .system-line {
   margin: 0.35rem 0 0;
-  padding: 0 0.25rem;
   font-size: 11px;
   color: var(--c-subtle);
 }
@@ -902,24 +917,42 @@ a {
 
 .cms-lang {
   display: flex;
-  gap: 4px;
   margin-left: auto;
+  overflow: hidden;
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  background: var(--c-sunken);
 }
 
 .cms-lang button {
-  border: 1px solid currentColor;
-  border-radius: 999px;
+  flex: 1;
+  border: 0;
+  border-radius: 0;
   background: transparent;
-  color: inherit;
+  color: var(--c-subtle);
   font-size: 12px;
+  font-weight: 600;
   line-height: 1;
-  padding: 6px 8px;
+  padding: 6px 10px;
   cursor: pointer;
 }
 
+.cms-lang button + button {
+  box-shadow: inset 1px 0 0 var(--c-line);
+}
+
 .cms-lang button.is-on {
-  background: #f0fdf4;
-  color: #166534;
+  background: var(--c-primary);
+  color: #ffffff;
+}
+
+.app-sidebar .cms-lang {
+  margin-left: 0;
+}
+
+.app-sidebar .cms-lang button {
+  padding: 7px 0;
+  font-size: 11px;
 }
 
 .guest-start {
@@ -1019,7 +1052,7 @@ a {
   align-items: center;
   gap: 0.5rem;
   border-radius: 0.5rem;
-  background: rgba(18, 21, 28, 0.8);
+  background: var(--c-sunken);
   padding: 0.4rem 0.5rem;
 }
 
@@ -1083,8 +1116,8 @@ a {
 }
 
 .sidebar-user__logout:hover {
-  background: #181c26;
-  color: #ef4444;
+  background: var(--c-hover);
+  color: var(--c-danger);
 }
 
 .sidebar-user__logout:disabled {

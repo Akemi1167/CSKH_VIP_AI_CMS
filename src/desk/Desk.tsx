@@ -457,8 +457,8 @@ export function Desk(props: {
     <div className="app-shell">
       <aside className="app-sidebar">
         <div className="app-sidebar__brand">
-          <div className="cms-lang-row">
-            <strong className="brand-word">CSKH VIP</strong>
+          <strong className="brand-word">CSKH VIP</strong>
+          <div className="brand-tools">
             <LangSwitch />
             <ThemeSwitch />
           </div>
