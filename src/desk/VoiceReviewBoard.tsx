@@ -1,10 +1,11 @@
 import { Button, Drawer, Segmented, Select, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
+import { ListPager } from "./pager.tsx";
 
 type ReviewRow = {
   provider_ref: string;
@@ -29,6 +30,14 @@ type MessageRow = {
 export function VoiceReviewBoard(props: { onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
   const [items, setItems] = useState<ReviewRow[]>([]);
+  const [callPage, setCallPage] = useState(1);
+  const [callTotal, setCallTotal] = useState(0);
+  const [messagePage, setMessagePage] = useState(1);
+  const [messageTotal, setMessageTotal] = useState(0);
+  const callRef = useRef(1);
+  const messageRef = useRef(1);
+  callRef.current = callPage;
+  messageRef.current = messagePage;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [selected, setSelected] = useState<ReviewRow | null>(null);
@@ -58,11 +67,13 @@ export function VoiceReviewBoard(props: { onUnauthorized: () => void; onMfaSetup
 
   const load = useCallback(async () => {
     const [calls, bots] = await Promise.all([
-      api<{ sample_percent: number; items: ReviewRow[] }>("/api/v1/admin/voice/reviews"),
-      api<{ sample_percent: number; items: MessageRow[] }>("/api/v1/admin/message-reviews"),
+      api<{ sample_percent: number; items: ReviewRow[]; total?: number }>(`/api/v1/admin/voice/reviews?page=${callRef.current}`),
+      api<{ sample_percent: number; items: MessageRow[]; total?: number }>(`/api/v1/admin/message-reviews?page=${messageRef.current}`),
     ]);
     setItems(calls.items);
+    setCallTotal(calls.total ?? calls.items.length);
     setMessages(bots.items);
+    setMessageTotal(bots.total ?? bots.items.length);
     setError(null);
   }, []);
 
@@ -87,7 +98,7 @@ export function VoiceReviewBoard(props: { onUnauthorized: () => void; onMfaSetup
     return () => {
       ignore = true;
     };
-  }, [failAuth, load]);
+  }, [callPage, failAuth, load, messagePage]);
 
   async function open(row: ReviewRow) {
     setSelected(row);
@@ -200,6 +211,7 @@ export function VoiceReviewBoard(props: { onUnauthorized: () => void; onMfaSetup
         ]}
       />
       {kind === "messages" ? (
+        <>
         <Table
           rowKey="id"
           size="middle"
@@ -210,7 +222,10 @@ export function VoiceReviewBoard(props: { onUnauthorized: () => void; onMfaSetup
           locale={{ emptyText: tr("Chưa có tin bot trong mẫu.", "样本中还没有机器人消息。") }}
           onRow={(row) => ({ onClick: () => { setMessage(row); setMessageScore(String(row.score ?? 3)); } })}
         />
+        <ListPager page={messagePage} total={messageTotal} disabled={loading} onChange={setMessagePage} />
+        </>
       ) : (
+      <>
       <Table
         rowKey="provider_ref"
         size="middle"
@@ -221,6 +236,8 @@ export function VoiceReviewBoard(props: { onUnauthorized: () => void; onMfaSetup
         locale={{ emptyText: tr("Chưa có cuộc gọi trong mẫu.", "样本中还没有通话。") }}
         onRow={(row) => ({ onClick: () => void open(row) })}
       />
+      <ListPager page={callPage} total={callTotal} disabled={loading} onChange={setCallPage} />
+      </>
       )}
       <Drawer title={tr("Chấm tin bot", "评分机器人消息")} open={message !== null} width={480} onClose={() => setMessage(null)}>
         <p>{message?.body}</p>

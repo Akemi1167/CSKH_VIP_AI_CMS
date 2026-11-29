@@ -9,6 +9,7 @@ import type { Staff } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { ChatBody } from "./ChatBody.tsx";
 import { useTr } from "./language.tsx";
+import { ListPager } from "./pager.tsx";
 import { openDockChat, rememberDockChat } from "./chatDock.ts";
 import { bindInboxBoard, markInboxRead, noteInboxRows, reportTaskRead, sendStaffReply, setInboxFocus, staffChatLive, useInboxUnread } from "./inboxWatch.ts";
 import { showReadMark, withRead } from "../readMark.ts";
@@ -135,12 +136,9 @@ function asStatus(value: string, fallback: TaskStatus): TaskStatus {
   return fallback;
 }
 
-function chatCount(shown: number, total: number, query: string, tr: (vi: string, zh: string) => string): string {
+function chatCount(total: number, query: string, tr: (vi: string, zh: string) => string): string {
   if (query && total === 0) {
     return tr("Không có hội thoại khớp.", "没有匹配的会话。");
-  }
-  if (shown < total) {
-    return tr(`Đang hiện ${shown} / ${total} hội thoại mới nhất.`, `正在显示最新 ${shown} / ${total} 个会话。`);
   }
   if (query) {
     return tr(`${total} hội thoại khớp.`, `匹配 ${total} 个会话。`);
@@ -176,6 +174,9 @@ export function WorkBoard(props: {
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageRef = useRef(1);
+  pageRef.current = page;
   const queryRef = useRef("");
   queryRef.current = query;
   const [items, setItems] = useState<TaskRow[]>([]);
@@ -261,7 +262,7 @@ export function WorkBoard(props: {
     };
   }, []);
 
-  const load = useCallback(async (nextStatus: string, nextAssignee: string) => {
+  const load = useCallback(async (nextStatus: string, nextAssignee: string, nextPage = pageRef.current) => {
     if (listFlight.current) {
       return;
     }
@@ -280,6 +281,7 @@ export function WorkBoard(props: {
     if (needle) {
       params.set("q", needle);
     }
+    params.set("page", String(nextPage));
     const queryText = params.toString();
     try {
       const result = await api<{ items: TaskRow[]; total?: number }>(`/api/v1/tasks${queryText ? `?${queryText}` : ""}`);
@@ -294,7 +296,7 @@ export function WorkBoard(props: {
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    load(status, assigneeId)
+    load(status, assigneeId, page)
       .catch((caught: unknown) => {
         if (ignore) {
           return;
@@ -312,11 +314,12 @@ export function WorkBoard(props: {
     return () => {
       ignore = true;
     };
-  }, [assigneeId, failAuth, load, query, status]);
+  }, [assigneeId, failAuth, load, page, query, status]);
 
   useEffect(() => {
     const next = draft.trim();
     const timer = window.setTimeout(() => {
+      setPage(1);
       setQuery((current) => (current === next ? current : next));
     }, 300);
     return () => window.clearTimeout(timer);
@@ -793,7 +796,7 @@ export function WorkBoard(props: {
             {props.heading}
           </Typography.Title>
           {chatLayout ? null : <Typography.Text type="secondary">{props.lead}</Typography.Text>}
-          {loading && items.length === 0 ? null : <p className="page-note">{chatCount(items.length, total, query, tr)}</p>}
+          {loading && items.length === 0 ? null : <p className="page-note">{chatCount(total, query, tr)}</p>}
         </div>
         <Space>
           {oversight && (props.scope === "team" || props.canListStaff) ? (
@@ -803,13 +806,13 @@ export function WorkBoard(props: {
               value={assigneeId || "all"}
               style={{ width: 200 }}
               options={[{ value: "all", label: tr("Mọi nhân viên", "全部员工") }, ...roster.map((person) => ({ value: person.id, label: person.display_name }))]}
-              onChange={(value: string) => setAssigneeId(value === "all" ? "" : value)}
+              onChange={(value: string) => { setPage(1); setAssigneeId(value === "all" ? "" : value); }}
             />
           ) : null}
           <Select
             value={status}
             style={{ width: 160 }}
-            onChange={setStatus}
+            onChange={(value: string) => { setPage(1); setStatus(value); }}
             options={[
               ...(oversight ? [{ value: "all", label: tr("Mọi trạng thái", "全部状态") }] : [{ value: "open", label: tr("Đang mở", "进行中") }]),
               ...(oversight ? [{ value: "QUEUED", label: tr("Chưa giao", "未分配") }] : []),
@@ -888,6 +891,7 @@ export function WorkBoard(props: {
                 </div>
               );
             })}
+            <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
           </aside>
           <div className="chat-pane">
             {detail ? (
@@ -1030,7 +1034,10 @@ export function WorkBoard(props: {
           </div>
         </div>
       ) : (
+        <>
         <Table rowKey="id" size="middle" loading={loading} columns={columns} dataSource={items} pagination={false} locale={{ emptyText: tr("Không có task.", "没有任务。") }} onRow={(row) => ({ onClick: () => void openTask(row.id) })} />
+        <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
+        </>
       )}
       {chatLayout ? null : (
       <Drawer title={detail ? detail.customer_ref : tr("Task", "任务")} open={detail !== null} width={480} onClose={() => setDetail(null)}>

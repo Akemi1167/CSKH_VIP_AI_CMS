@@ -7,6 +7,7 @@ import { useTr } from "./language.tsx";
 import { formatStamp } from "../copy.ts";
 import type { Staff } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { ListPager } from "./pager.tsx";
 
 type QueueItem = {
   id: string;
@@ -29,6 +30,10 @@ export function QueueBoard(props: { canAssign: boolean; canListStaff: boolean; o
   const trRef = useRef(tr);
   trRef.current = tr;
   const [items, setItems] = useState<QueueItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageRef = useRef(1);
+  pageRef.current = page;
   const [staff, setStaff] = useState<Staff[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
@@ -54,8 +59,9 @@ export function QueueBoard(props: { canAssign: boolean; canListStaff: boolean; o
   );
 
   const load = useCallback(async () => {
-    const result = await api<{ items: QueueItem[] }>("/api/v1/admin/queues/pending");
+    const result = await api<{ items: QueueItem[]; total?: number }>(`/api/v1/admin/queues/pending?page=${pageRef.current}`);
     setItems(result.items);
+    setTotal(result.total ?? result.items.length);
     setError(null);
   }, []);
 
@@ -86,7 +92,7 @@ export function QueueBoard(props: { canAssign: boolean; canListStaff: boolean; o
     return () => {
       ignore = true;
     };
-  }, [failAuth, load, props.canListStaff]);
+  }, [failAuth, load, page, props.canListStaff]);
 
   async function assign() {
     if (!target || !userId || reason.trim().length === 0) {
@@ -165,6 +171,7 @@ export function QueueBoard(props: { canAssign: boolean; canListStaff: boolean; o
             : undefined
         }
       />
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
       <Modal title={tr("Giao task", "分配任务")} open={target !== null} okText={tr("Giao", "分配")} confirmLoading={saving} okButtonProps={{ disabled: !userId || reason.trim().length === 0 }} onOk={() => void assign()} onCancel={() => setTarget(null)}>
         <Form layout="vertical" requiredMark={false}>
           <Form.Item label={tr("Người nhận", "接收人")}>

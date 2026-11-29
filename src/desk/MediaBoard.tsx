@@ -6,6 +6,7 @@ import { formatStamp } from "../copy.ts";
 import { copyText } from "../password.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
+import { ListPager } from "./pager.tsx";
 import { trackLibraryUpload } from "./uploadImage.ts";
 
 type MediaItem = {
@@ -22,14 +23,15 @@ type MediaItem = {
 type MediaPage = {
   items: MediaItem[];
   next: string | null;
+  total?: number;
 };
 
 export function MediaBoard(props: { canWrite: boolean; onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
   const [items, setItems] = useState<MediaItem[]>([]);
-  const [next, setNext] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [copiedId, setCopiedId] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
@@ -50,17 +52,17 @@ export function MediaBoard(props: { canWrite: boolean; onUnauthorized: () => voi
     [props.onUnauthorized, props.onMfaSetup],
   );
 
-  const load = useCallback(async () => {
-    const result = await api<MediaPage>("/api/v1/media");
+  const load = useCallback(async (nextPage: number) => {
+    const result = await api<MediaPage>(`/api/v1/media?page=${nextPage}`);
     setItems(result.items);
-    setNext(result.next);
+    setTotal(result.total ?? result.items.length);
     setError(null);
   }, []);
 
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    load()
+    load(page)
       .catch((caught: unknown) => {
         if (ignore) {
           return;
@@ -78,26 +80,7 @@ export function MediaBoard(props: { canWrite: boolean; onUnauthorized: () => voi
     return () => {
       ignore = true;
     };
-  }, [failAuth, load]);
-
-  async function loadMore() {
-    if (!next) {
-      return;
-    }
-    setLoadingMore(true);
-    try {
-      const result = await api<MediaPage>(`/api/v1/media?before=${encodeURIComponent(next)}`);
-      setItems((current) => [...current, ...result.items]);
-      setNext(result.next);
-    } catch (caught) {
-      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải thêm được ảnh", "无法加载更多图片"), "");
-      if (!failAuth(problem)) {
-        setError(problem);
-      }
-    } finally {
-      setLoadingMore(false);
-    }
-  }
+  }, [failAuth, load, page]);
 
   function upload(file: File | undefined) {
     if (!file) {
@@ -108,7 +91,8 @@ export function MediaBoard(props: { canWrite: boolean; onUnauthorized: () => voi
     trackLibraryUpload(file, {
       onDone: () => {
         setUploading(false);
-        void load().catch((caught: unknown) => {
+        setPage(1);
+        void load(1).catch((caught: unknown) => {
           const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải được ảnh", "无法加载图片"), "");
           if (!failAuth(problem)) {
             setError(problem);
@@ -206,11 +190,7 @@ export function MediaBoard(props: { canWrite: boolean; onUnauthorized: () => voi
           </article>
         ))}
       </div>
-      {next ? (
-        <Button loading={loadingMore} onClick={() => void loadMore()}>
-          {tr("Xem thêm", "查看更多")}
-        </Button>
-      ) : null}
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
     </section>
   );
 }

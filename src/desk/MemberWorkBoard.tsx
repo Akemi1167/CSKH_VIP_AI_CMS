@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { careLabelName, formatStamp, statusLabel } from "../copy.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { clientPagination } from "./pager.tsx";
 import { useTr } from "./language.tsx";
 
 type Member = {
@@ -190,7 +191,7 @@ export function MemberWorkBoard(props: { onUnauthorized: () => void; onMfaSetup:
         loading={loading && !report}
         columns={columns}
         dataSource={report?.members ?? []}
-        pagination={false}
+        pagination={clientPagination}
         scroll={{ x: 1280 }}
         rowClassName={(row) => (row.user_id === selectedId ? "work-row is-on" : "work-row")}
         onRow={(row) => ({ onClick: () => setSelectedId(row.user_id === selectedId ? null : row.user_id) })}
@@ -219,7 +220,7 @@ export function MemberWorkBoard(props: { onUnauthorized: () => void; onMfaSetup:
             loading={loading}
             columns={lines}
             dataSource={report?.lines ?? []}
-            pagination={false}
+            pagination={clientPagination}
             locale={{ emptyText: tr("Thành viên này chưa ghi việc trong khoảng đã chọn.", "该成员在所选范围内没有记录。") }}
           />
         </div>

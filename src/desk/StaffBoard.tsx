@@ -4,6 +4,7 @@ import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, fieldErrorsFrom } from "../api.ts";
 import { useTr } from "./language.tsx";
+import { clientPagination } from "./pager.tsx";
 import { roleName, statusLabel } from "../copy.ts";
 import { copyText, generatePassword, passwordProblem } from "../password.ts";
 import {
@@ -634,7 +635,7 @@ export function StaffBoard(props: {
           columns={columns}
           dataSource={visible}
           loading={loading}
-          pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
+          pagination={clientPagination}
           locale={{ emptyText: tr("Không có người khớp.", "没有匹配的人员。") }}
           onRow={(person) => ({
             onClick: () => choose({ kind: "edit", id: person.id }),

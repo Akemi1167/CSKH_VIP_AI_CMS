@@ -86,6 +86,9 @@ export type Leave = {
 export type Page<T> = {
   items: T[];
   next_cursor: string | null;
+  total?: number;
+  page?: number;
+  page_size?: number;
 };
 
 export type VipCustomer = {

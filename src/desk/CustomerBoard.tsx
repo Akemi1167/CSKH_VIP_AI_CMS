@@ -6,6 +6,7 @@ import { ApiError, api } from "../api.ts";
 import { careLabelName, formatStamp } from "../copy.ts";
 import type { ImportJob, Page, VipCustomer } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { ListPager } from "./pager.tsx";
 import { MemberDrawer } from "./MemberDrawer.tsx";
 import { useTr } from "./language.tsx";
 
@@ -58,9 +59,9 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS);
   const [items, setItems] = useState<VipCustomer[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [job, setJob] = useState<ImportJob | null>(null);
@@ -87,8 +88,9 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
   );
 
   const load = useCallback(
-    async (nextFilters: Filters, nextCursor?: string) => {
+    async (nextFilters: Filters, nextPage: number) => {
       const params = new URLSearchParams();
+      params.set("page", String(nextPage));
       const q = nextFilters.q.trim();
       const tier = nextFilters.tier.trim().toLowerCase();
       if (q) {
@@ -106,13 +108,10 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
       if (nextFilters.reach) {
         params.set("reach", nextFilters.reach);
       }
-      if (nextCursor) {
-        params.set("cursor", nextCursor);
-      }
       const query = params.toString();
       const result = await api<Page<VipCustomer>>(`/api/v1/vip-customers${query ? `?${query}` : ""}`);
-      setItems((current) => (nextCursor ? [...current, ...result.items] : result.items));
-      setCursor(result.next_cursor);
+      setItems(result.items);
+      setTotal(result.total ?? result.items.length);
       setError(null);
     },
     [],
@@ -132,20 +131,22 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
     };
   }, []);
 
-  const loadStale = useCallback(async (site: string) => {
+  const loadStale = useCallback(async (site: string, nextPage: number) => {
     const params = new URLSearchParams();
+    params.set("page", String(nextPage));
     if (site) {
       params.set("site", site);
     }
-    const result = await api<{ items: StaleCustomer[] }>(`/api/v1/admin/care/stale${params.size > 0 ? `?${params.toString()}` : ""}`);
+    const result = await api<{ items: StaleCustomer[]; total?: number }>(`/api/v1/admin/care/stale?${params.toString()}`);
     setStale(result.items);
+    setTotal(result.total ?? result.items.length);
     setError(null);
   }, []);
 
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    const request = view === "stale" ? loadStale(filters.site) : load(filters);
+    const request = view === "stale" ? loadStale(filters.site, page) : load(filters, page);
     request
       .catch((caught: unknown) => {
         if (ignore) {
@@ -164,24 +165,7 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
     return () => {
       ignore = true;
     };
-  }, [failAuth, filters, load, loadStale, view]);
-
-  async function more() {
-    if (!cursor) {
-      return;
-    }
-    setLoadingMore(true);
-    try {
-      await load(filters, cursor);
-    } catch (caught) {
-      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải được trang sau", "无法加载下一页"), "");
-      if (!failAuth(problem)) {
-        setError(problem);
-      }
-    } finally {
-      setLoadingMore(false);
-    }
-  }
+  }, [failAuth, filters, load, loadStale, page, view]);
 
   async function upload(file: File) {
     if (file.size > 1_048_576) {
@@ -281,7 +265,7 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
           placeholder={tr("Tài khoản, trang hoặc số đầy đủ", "账号、站点或完整号码")}
           value={draft.q}
           onChange={(event) => setDraft((current) => ({ ...current, q: event.target.value }))}
-          onPressEnter={() => setFilters(draft)}
+          onPressEnter={() => { setPage(1); setFilters(draft); }}
           style={{ width: 240 }}
         />
         <Select
@@ -305,7 +289,7 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
           placeholder="VIP"
           value={draft.tier}
           onChange={(event) => setDraft((current) => ({ ...current, tier: event.target.value }))}
-          onPressEnter={() => setFilters(draft)}
+          onPressEnter={() => { setPage(1); setFilters(draft); }}
           style={{ width: 140 }}
         />
         <Select
@@ -326,14 +310,15 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
             { value: "list", label: tr("Tất cả", "全部") },
             { value: "stale", label: tr("15 ngày chưa liên hệ", "15天未联系") },
           ]}
-          onChange={(value) => setView(value as "list" | "stale")}
+          onChange={(value) => { setPage(1); setView(value as "list" | "stale"); }}
         />
-        <Button type="primary" onClick={() => setFilters(draft)}>
+        <Button type="primary" onClick={() => { setPage(1); setFilters(draft); }}>
           {tr("Lọc", "筛选")}
         </Button>
         <Button
           onClick={() => {
             setDraft(EMPTY_FILTERS);
+            setPage(1);
             setFilters(EMPTY_FILTERS);
           }}
         >
@@ -421,11 +406,7 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
         onRow={(row) => ({ onClick: () => setMember(row) })}
       />
       )}
-      {view === "list" && cursor ? (
-        <Button style={{ marginTop: 12 }} loading={loadingMore} onClick={() => void more()}>
-          {tr("Xem thêm", "查看更多")}
-        </Button>
-      ) : null}
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
       <p className="page-note">{tr("File .csv hoặc .xlsx, tối đa 1 MB và 2000 dòng. Dòng đầu là tiêu đề: Tài khoản game, Số điện thoại, VIP, Trang game.", "文件为 .csv 或 .xlsx，最大 1 MB、最多 2000 行。首行是表头：游戏账号、手机号、VIP、游戏站点。")}</p>
 
       {member ? (

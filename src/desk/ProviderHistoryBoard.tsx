@@ -1,11 +1,12 @@
 import { RightOutlined } from "@ant-design/icons";
 import { Button, Input, Modal, Spin, Table, Tag, Typography } from "antd";
 import type { TableColumnsType } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { useDeskLang, useTr } from "./language.tsx";
+import { ListPager, clientPagination } from "./pager.tsx";
 
 type Channel = "sms" | "ai_voice";
 
@@ -65,6 +66,10 @@ export function ProviderHistoryBoard(props: {
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [draft, setDraft] = useState<VoiceFilter>(EMPTY_FILTER);
   const [filters, setFilters] = useState<VoiceFilter>(EMPTY_FILTER);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageRef = useRef(1);
+  pageRef.current = page;
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -99,8 +104,10 @@ export function ProviderHistoryBoard(props: {
         params.set("account", filters.account.trim());
       }
     }
-    const result = await api<{ items: HistoryItem[] }>(`/api/v1/admin/laaffic/history?${params.toString()}`);
+    params.set("page", String(pageRef.current));
+    const result = await api<{ items: HistoryItem[]; total?: number }>(`/api/v1/admin/laaffic/history?${params.toString()}`);
     setItems(result.items);
+    setTotal(result.total ?? result.items.length);
     setError(null);
   }, [filters, props.channel]);
 
@@ -140,7 +147,7 @@ export function ProviderHistoryBoard(props: {
     return () => {
       ignore = true;
     };
-  }, [failAuth, load]);
+  }, [failAuth, load, page]);
 
   async function sync() {
     setSyncing(true);
@@ -217,7 +224,7 @@ export function ProviderHistoryBoard(props: {
               placeholder={tr("Task hoặc tên chiến dịch", "任务或活动名称")}
               value={draft.task}
               onChange={(event) => setDraft({ ...draft, task: event.target.value })}
-              onPressEnter={() => setFilters(draft)}
+              onPressEnter={() => { setPage(1); setFilters(draft); }}
               style={{ width: 220 }}
             />
             <Input
@@ -225,7 +232,7 @@ export function ProviderHistoryBoard(props: {
               placeholder={tr("Số điện thoại", "电话号码")}
               value={draft.phone}
               onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
-              onPressEnter={() => setFilters(draft)}
+              onPressEnter={() => { setPage(1); setFilters(draft); }}
               style={{ width: 180 }}
             />
             <Input
@@ -233,15 +240,16 @@ export function ProviderHistoryBoard(props: {
               placeholder={tr("Tên tài khoản", "账号")}
               value={draft.account}
               onChange={(event) => setDraft({ ...draft, account: event.target.value })}
-              onPressEnter={() => setFilters(draft)}
+              onPressEnter={() => { setPage(1); setFilters(draft); }}
               style={{ width: 180 }}
             />
-            <Button type="primary" onClick={() => setFilters(draft)}>
+            <Button type="primary" onClick={() => { setPage(1); setFilters(draft); }}>
               {tr("Tìm", "搜索")}
             </Button>
             <Button
               onClick={() => {
                 setDraft(EMPTY_FILTER);
+                setPage(1);
                 setFilters(EMPTY_FILTER);
               }}
             >
@@ -296,6 +304,7 @@ export function ProviderHistoryBoard(props: {
           ) : null}
         </>
       )}
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
     </section>
   );
 }
@@ -458,7 +467,7 @@ function CallTable(props: { calls: HistoryItem[]; columns: TableColumnsType<Hist
   );
   return (
     <div className="history-calls">
-      <Table rowKey="provider_ref" size="small" columns={columns} dataSource={props.calls} pagination={false} />
+      <Table rowKey="provider_ref" size="small" columns={columns} dataSource={props.calls} pagination={clientPagination} />
       {clip ? (
         <div className="history-player">
           <audio className="history-audio" controls autoPlay preload="none" src={clip.url} />

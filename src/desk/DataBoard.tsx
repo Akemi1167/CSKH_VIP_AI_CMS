@@ -6,6 +6,7 @@ import { formatStamp } from "../copy.ts";
 import type { Page, VipCustomer } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
+import { ListPager } from "./pager.tsx";
 
 type StationStaff = { id: string; display_name: string };
 
@@ -20,6 +21,8 @@ export function DataBoard(props: {
   const [stations, setStations] = useState<string[]>([]);
   const [staffBySite, setStaffBySite] = useState<Record<string, StationStaff[]>>({});
   const [items, setItems] = useState<VipCustomer[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -42,14 +45,14 @@ export function DataBoard(props: {
     [props.onUnauthorized, props.onMfaSetup],
   );
 
-  const load = useCallback(async (nextSite: string) => {
-    const params = new URLSearchParams({ status: "active", pool: "kho_data" });
+  const load = useCallback(async (nextSite: string, nextPage: number) => {
+    const params = new URLSearchParams({ status: "active", pool: "kho_data", page: String(nextPage) });
     if (nextSite) {
       params.set("site", nextSite);
     }
     const result = await api<Page<VipCustomer>>(`/api/v1/vip-customers?${params.toString()}`);
     setItems(result.items);
-    setSelected([]);
+    setTotal(result.total ?? result.items.length);
     setError(null);
   }, []);
 
@@ -84,7 +87,7 @@ export function DataBoard(props: {
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    load(site)
+    load(site, page)
       .catch((caught: unknown) => {
         if (ignore) {
           return;
@@ -102,7 +105,7 @@ export function DataBoard(props: {
     return () => {
       ignore = true;
     };
-  }, [failAuth, load, site]);
+  }, [failAuth, load, page, site]);
 
   async function assign() {
     if (!ownerId || selected.length === 0) {
@@ -118,13 +121,14 @@ export function DataBoard(props: {
       }
       setNotice(tr(`Đã phân bổ ${selected.length} hội viên.`, `已分配 ${selected.length} 名会员。`));
       setOwnerId(undefined);
-      await load(site);
+      setSelected([]);
+      await load(site, page);
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không phân bổ được data", "无法分配数据"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
-      await load(site).catch(() => undefined);
+      await load(site, page).catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -160,6 +164,8 @@ export function DataBoard(props: {
             style={{ width: 160 }}
             options={[{ value: "all", label: tr("Mọi trang", "全部站点") }, ...stations.map((code) => ({ value: code, label: code }))]}
             onChange={(value: string) => {
+              setPage(1);
+              setSelected([]);
               setSite(value === "all" ? "" : value);
               setOwnerId(undefined);
             }}
@@ -200,6 +206,7 @@ export function DataBoard(props: {
             : undefined
         }
       />
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
     </section>
   );
 }

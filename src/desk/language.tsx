@@ -74,6 +74,7 @@ const PAGE_LABEL: Record<DeskPage, { vi: string; zh: string }> = {
   shift: { vi: "Báo cáo ca", zh: "班次报表" },
   memberWork: { vi: "Công việc thành viên", zh: "成员工作" },
   effect: { vi: "Thống kê hiệu quả", zh: "效果统计" },
+  outreach: { vi: "Tiếp cận trong ngày", zh: "当日接触" },
   rewards: { vi: "Thưởng", zh: "奖励" },
   journal: { vi: "Nhật ký", zh: "日志" },
   stations: { vi: "Hậu đài", zh: "站点" },
@@ -92,6 +93,7 @@ const PAGE_LABEL: Record<DeskPage, { vi: string; zh: string }> = {
   embed: { vi: "Chat nhúng", zh: "嵌入聊天" },
   home: { vi: "Trang chủ", zh: "首页" },
   telegram: { vi: "Telegram", zh: "Telegram" },
+  telegramContacts: { vi: "Liên hệ Telegram", zh: "Telegram 联系人" },
 };
 
 export function pageLabel(page: DeskPage): string {

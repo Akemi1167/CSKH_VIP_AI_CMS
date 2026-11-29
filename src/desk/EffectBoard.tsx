@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
+import { clientPagination } from "./pager.tsx";
 
 type Row = { site: string; touched: number; connected: number; success: number };
 
@@ -102,7 +103,7 @@ export function EffectBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
         </Button>
       </div>
       {error ? <ErrorAlert error={error} /> : null}
-      <Table rowKey="site" size="middle" loading={loading} columns={columns} dataSource={items} pagination={false} locale={{ emptyText: tr("Chưa có đài đang mở.", "没有开放中的站点。") }} />
+      <Table rowKey="site" size="middle" loading={loading} columns={columns} dataSource={items} pagination={clientPagination} locale={{ emptyText: tr("Chưa có đài đang mở.", "没有开放中的站点。") }} />
     </section>
   );
 }

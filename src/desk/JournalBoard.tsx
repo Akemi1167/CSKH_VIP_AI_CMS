@@ -7,6 +7,7 @@ import { useTr } from "./language.tsx";
 import { careLabelName, formatStamp } from "../copy.ts";
 import type { AuditEvent, Page, Staff, SystemLog } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { ListPager } from "./pager.tsx";
 
 type Kind = "audit" | "system";
 
@@ -24,9 +25,9 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
   const [staff, setStaff] = useState<Staff[]>([]);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
   const [logs, setLogs] = useState<SystemLog[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [openAudit, setOpenAudit] = useState<AuditEvent | null>(null);
   const [openLog, setOpenLog] = useState<SystemLog | null>(null);
@@ -68,11 +69,9 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
   }, [props.canListStaff]);
 
   const load = useCallback(
-    async (nextCursor?: string) => {
+    async (nextPage: number) => {
       const params = new URLSearchParams();
-      if (nextCursor) {
-        params.set("cursor", nextCursor);
-      }
+      params.set("page", String(nextPage));
       if (applied.kind === "audit") {
         if (applied.actorId) {
           params.set("actor_id", applied.actorId);
@@ -85,8 +84,8 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
         }
         const query = params.toString();
         const result = await api<Page<AuditEvent>>(`/api/v1/admin/audit-events${query ? `?${query}` : ""}`);
-        setAudit((current) => (nextCursor ? [...current, ...result.items] : result.items));
-        setCursor(result.next_cursor);
+        setAudit(result.items);
+        setTotal(result.total ?? result.items.length);
       } else {
         if (applied.level !== "all") {
           params.set("level", applied.level);
@@ -96,8 +95,8 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
         }
         const query = params.toString();
         const result = await api<Page<SystemLog>>(`/api/v1/admin/system-logs${query ? `?${query}` : ""}`);
-        setLogs((current) => (nextCursor ? [...current, ...result.items] : result.items));
-        setCursor(result.next_cursor);
+        setLogs(result.items);
+        setTotal(result.total ?? result.items.length);
       }
       setError(null);
     },
@@ -107,7 +106,7 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    load()
+    load(page)
       .catch((caught: unknown) => {
         if (ignore) {
           return;
@@ -125,9 +124,10 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
     return () => {
       ignore = true;
     };
-  }, [failAuth, load]);
+  }, [failAuth, load, page]);
 
   function apply(nextKind = kind) {
+    setPage(1);
     setApplied({
       kind: nextKind,
       actorId: actorId ?? "",
@@ -136,23 +136,6 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
       level,
       eventName,
     });
-  }
-
-  async function more() {
-    if (!cursor) {
-      return;
-    }
-    setLoadingMore(true);
-    try {
-      await load(cursor);
-    } catch (caught) {
-      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải được trang sau", "无法加载下一页"), "");
-      if (!failAuth(problem)) {
-        setError(problem);
-      }
-    } finally {
-      setLoadingMore(false);
-    }
   }
 
   const names = new Map(staff.map((person) => [person.id, person.display_name || person.username]));
@@ -344,11 +327,7 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
       <Modal open={openLog !== null} title={tr("Chi tiết log", "日志详情")} footer={null} width={720} onCancel={() => setOpenLog(null)}>
         {openLog ? <LogDetail row={openLog} /> : null}
       </Modal>
-      {cursor ? (
-        <Button style={{ marginTop: 12 }} loading={loadingMore} onClick={() => void more()}>
-          {tr("Xem thêm", "查看更多")}
-        </Button>
-      ) : null}
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
     </section>
   );
 }

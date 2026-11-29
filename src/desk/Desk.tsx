@@ -14,6 +14,7 @@ import { UploadBar } from "./UploadBar.tsx";
 import { PasswordDialog } from "./PasswordDialog.tsx";
 import { armAlertSound, askChatNotification, setDeskChromeTitle, startInboxWatch, stopInboxWatch, useInboxUnread, useVerifyUnread } from "./inboxWatch.ts";
 import { DESK_TEXT, LangSwitch, deskLang, pageLabel, useDeskLang } from "./language.tsx";
+import { ThemeSwitch } from "./ThemeSwitch.tsx";
 import { deskPath, deskTitle, pageFromPath, rememberPage, type DeskPage } from "./routes.ts";
 
 function screen<P extends object>(load: () => Promise<ComponentType<P>>) {
@@ -46,6 +47,7 @@ const RateLimitBoard = screen(() => import("./RateLimitBoard.tsx").then((module)
 const SpamBoard = screen(() => import("./SpamBoard.tsx").then((module) => module.SpamBoard));
 const RewardBoard = screen(() => import("./RewardBoard.tsx").then((module) => module.RewardBoard));
 const EffectBoard = screen(() => import("./EffectBoard.tsx").then((module) => module.EffectBoard));
+const OutreachBoard = screen(() => import("./OutreachBoard.tsx").then((module) => module.OutreachBoard));
 const MemberWorkBoard = screen(() => import("./MemberWorkBoard.tsx").then((module) => module.MemberWorkBoard));
 const ShiftBoard = screen(() => import("./ShiftBoard.tsx").then((module) => module.ShiftBoard));
 const VoiceReviewBoard = screen(() => import("./VoiceReviewBoard.tsx").then((module) => module.VoiceReviewBoard));
@@ -56,6 +58,7 @@ const VoiceBoard = screen(() => import("./VoiceBoard.tsx").then((module) => modu
 const VoiceCallBoard = screen(() => import("./VoiceCallBoard.tsx").then((module) => module.VoiceCallBoard));
 const HangupSmsBoard = screen(() => import("./HangupSmsBoard.tsx").then((module) => module.HangupSmsBoard));
 const TelegramBoard = screen(() => import("./TelegramBoard.tsx").then((module) => module.TelegramBoard));
+const TelegramContactsBoard = screen(() => import("./TelegramContactsBoard.tsx").then((module) => module.TelegramContactsBoard));
 const WorkBoard = screen(() => import("./WorkBoard.tsx").then((module) => module.WorkBoard));
 const ScheduleBoard = screen(() => import("./ScheduleBoard.tsx").then((module) => module.ScheduleBoard));
 const StaffBoard = screen(() => import("./StaffBoard.tsx").then((module) => module.StaffBoard));
@@ -215,6 +218,7 @@ export function Desk(props: {
     }
     if (canManageTelegram) {
       settings.push({ kind: "leaf", id: "telegram", label: pageLabel("telegram"), icon: <SendOutlined /> });
+      settings.push({ kind: "leaf", id: "telegramContacts", label: pageLabel("telegramContacts"), icon: <SendOutlined /> });
     }
     const extras: NavLeaf[] = [];
     if (canReadSchedule) {
@@ -229,6 +233,7 @@ export function Desk(props: {
     if (canReportCampaigns) {
       extras.push({ kind: "leaf", id: "shift", label: pageLabel("shift"), icon: <FundOutlined /> });
       extras.push({ kind: "leaf", id: "effect", label: pageLabel("effect"), icon: <FundOutlined /> });
+      extras.push({ kind: "leaf", id: "outreach", label: pageLabel("outreach"), icon: <PhoneOutlined /> });
     }
     if (canApproveRewards) {
       extras.push({ kind: "leaf", id: "rewards", label: pageLabel("rewards"), icon: <GiftOutlined /> });
@@ -455,6 +460,7 @@ export function Desk(props: {
           <div className="cms-lang-row">
             <strong className="brand-word">CSKH VIP</strong>
             <LangSwitch />
+            <ThemeSwitch />
           </div>
           <p>{DESK_TEXT.console[lang]}</p>
           <p className="system-line">
@@ -620,6 +626,7 @@ export function Desk(props: {
           {page === "memberWork" && canReadStaff ? <MemberWorkBoard onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} /> : null}
           {page === "shift" && canReportCampaigns ? <ShiftBoard onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} /> : null}
           {page === "effect" && canReportCampaigns ? <EffectBoard onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} /> : null}
+          {page === "outreach" && canReportCampaigns ? <OutreachBoard canCreate={canCreateCampaigns} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} /> : null}
           {page === "rewards" && canApproveRewards ? (
             <RewardBoard canReadCustomers={canReadCustomers} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
           ) : null}
@@ -697,6 +704,9 @@ export function Desk(props: {
           ) : null}
           {page === "telegram" && canManageTelegram ? (
             <TelegramBoard onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
+          ) : null}
+          {page === "telegramContacts" && canManageTelegram ? (
+            <TelegramContactsBoard onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
           ) : null}
           </Suspense>
           </ChunkBoundary>

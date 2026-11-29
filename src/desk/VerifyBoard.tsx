@@ -8,6 +8,7 @@ import { ErrorAlert } from "../ui.tsx";
 import { ChatBody } from "./ChatBody.tsx";
 import { bindInboxBoard, markVerifyRead, setVerifyFocus, useVerifyUnread } from "./inboxWatch.ts";
 import { useTr } from "./language.tsx";
+import { ListPager } from "./pager.tsx";
 
 type VerifyStatus = "QUEUED" | "ASSIGNED" | "IN_PROGRESS" | "WAITING_CUSTOMER";
 
@@ -73,6 +74,10 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
   const tr = useTr();
   const pending = useVerifyUnread();
   const [items, setItems] = useState<VerifyItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageRef = useRef(1);
+  pageRef.current = page;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -106,11 +111,12 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
   );
 
   const load = useCallback(async () => {
-    const result = await api<{ items: VerifyItem[] }>("/api/v1/tasks/verify");
+    const result = await api<{ items: VerifyItem[]; total?: number }>(`/api/v1/tasks/verify?page=${pageRef.current}`);
     const next = [...result.items]
       .map((item) => ({ ...item, status: asStatus(item.status) }))
       .sort((left, right) => Date.parse(right.received_at) - Date.parse(left.received_at));
     setItems(next);
+    setTotal(result.total ?? next.length);
     setError(null);
     return next;
   }, []);
@@ -136,7 +142,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
     return () => {
       ignore = true;
     };
-  }, [failAuth, load]);
+  }, [failAuth, load, page]);
 
   const readChat = useCallback(async (taskId: string) => {
     const task = await api<{ version: number; status: string; messages: VerifyMessage[] }>(`/api/v1/tasks/${taskId}`);
@@ -360,6 +366,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
             </button>
             );
           })}
+          <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
         </aside>
         <div className="chat-pane">
           {detail ? (

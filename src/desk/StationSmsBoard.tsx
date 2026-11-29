@@ -1,11 +1,12 @@
 import { DownloadOutlined } from "@ant-design/icons";
 import { Alert, Button, Form, Input, Modal, Table, Tag, Typography } from "antd";
 import type { TableColumnsType } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, toApiUrl } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import { LaafficWebhooks } from "./LaafficWebhooks.tsx";
 import { useTr } from "./language.tsx";
+import { ListPager, clientPagination } from "./pager.tsx";
 import { ErrorAlert } from "../ui.tsx";
 
 type StationSms = {
@@ -109,7 +110,7 @@ export function StationSmsBoard(props: { canWrite: boolean; canTest: boolean; ca
       <BulkSms canSend={props.canTest} canImport={props.canImport} onUnauthorized={props.onUnauthorized} onMfaSetup={props.onMfaSetup} />
       {error ? <ErrorAlert error={error} /> : null}
       {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
-      <Table rowKey="code" columns={columns} dataSource={items} loading={loading} pagination={false} />
+      <Table rowKey="code" columns={columns} dataSource={items} loading={loading} pagination={clientPagination} />
       {editing ? (
         <EditSms
           template={editing}
@@ -222,6 +223,10 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<BulkRow[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageRef = useRef(1);
+  pageRef.current = page;
   const [readingFile, setReadingFile] = useState(false);
 
   const failAuth = useCallback(
@@ -240,8 +245,9 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
   );
 
   const load = useCallback(async () => {
-    const result = await api<{ items: BulkRow[] }>("/api/v1/admin/sms/bulk?limit=500");
+    const result = await api<{ items: BulkRow[]; total?: number }>(`/api/v1/admin/sms/bulk?page=${pageRef.current}`);
     setItems(result.items);
+    setTotal(result.total ?? result.items.length);
     setError(null);
   }, []);
 
@@ -265,7 +271,7 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
     return () => {
       ignore = true;
     };
-  }, [failAuth, load]);
+  }, [failAuth, load, page]);
 
   async function downloadTemplate() {
     setReadingFile(true);
@@ -430,6 +436,7 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
         pagination={false}
         locale={{ emptyText: tr("Chưa có tin hàng loạt.", "还没有群发记录。") }}
       />
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
     </div>
   );
 }

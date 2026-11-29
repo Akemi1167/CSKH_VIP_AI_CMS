@@ -17,6 +17,7 @@ export type DeskPage =
   | "shift"
   | "memberWork"
   | "effect"
+  | "outreach"
   | "rewards"
   | "journal"
   | "stations"
@@ -35,6 +36,7 @@ export type DeskPage =
   | "embed"
   | "home"
   | "telegram"
+  | "telegramContacts"
   | "verify";
 
 export const DESK_PATH: Record<DeskPage, string> = {
@@ -55,6 +57,7 @@ export const DESK_PATH: Record<DeskPage, string> = {
   shift: "/bao-cao-ca",
   memberWork: "/cong-viec-thanh-vien",
   effect: "/hieu-qua",
+  outreach: "/tiep-can",
   rewards: "/thuong",
   journal: "/nhat-ky",
   stations: "/hau-dai",
@@ -73,6 +76,7 @@ export const DESK_PATH: Record<DeskPage, string> = {
   embed: "/chat-nhung",
   home: "/trang-chu",
   telegram: "/telegram",
+  telegramContacts: "/lien-he-telegram",
 };
 
 const PATH_PAGE = new Map<string, DeskPage>(Object.entries(DESK_PATH).map(([page, path]) => [path, page as DeskPage]));

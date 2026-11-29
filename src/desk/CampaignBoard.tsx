@@ -6,6 +6,7 @@ import { ApiError, api, toApiUrl } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import { LaafficWebhooks } from "./LaafficWebhooks.tsx";
 import { useTr } from "./language.tsx";
+import { ListPager, clientPagination } from "./pager.tsx";
 import { TestVoice } from "./VoiceBoard.tsx";
 import { ErrorAlert } from "../ui.tsx";
 
@@ -130,6 +131,10 @@ export function CampaignBoard(props: {
 }) {
   const tr = useTr();
   const [status, setStatus] = useState<string>("all");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageRef = useRef(1);
+  pageRef.current = page;
   const [items, setItems] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
@@ -165,8 +170,9 @@ export function CampaignBoard(props: {
     [props.onUnauthorized, props.onMfaSetup],
   );
 
-  const load = useCallback(async (nextStatus: string) => {
+  const load = useCallback(async (nextStatus: string, nextPage = pageRef.current) => {
     const params = new URLSearchParams();
+    params.set("page", String(nextPage));
     if (nextStatus !== "all") {
       params.set("status", nextStatus);
     }
@@ -174,8 +180,9 @@ export function CampaignBoard(props: {
       params.set("channel", "ai_voice");
     }
     const query = params.toString();
-    const result = await api<{ items: Campaign[] }>(`/api/v1/campaigns${query ? `?${query}` : ""}`);
+    const result = await api<{ items: Campaign[]; total?: number }>(`/api/v1/campaigns?${query}`);
     setItems(result.items);
+    setTotal(result.total ?? result.items.length);
     setError(null);
   }, [props.voiceTasks]);
 
@@ -196,7 +203,7 @@ export function CampaignBoard(props: {
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    load(status)
+    load(status, page)
       .catch((caught: unknown) => {
         if (ignore) {
           return;
@@ -214,7 +221,7 @@ export function CampaignBoard(props: {
     return () => {
       ignore = true;
     };
-  }, [failAuth, load, status]);
+  }, [failAuth, load, page, status]);
 
   function catchProblem(caught: unknown, fallback: string) {
     const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", fallback, "");
@@ -514,7 +521,7 @@ export function CampaignBoard(props: {
           <Select
             value={status}
             style={{ width: 150 }}
-            onChange={setStatus}
+            onChange={(value: string) => { setPage(1); setStatus(value); }}
             options={[
               { value: "all", label: tr("Mọi trạng thái", "全部状态") },
               { value: "DRAFT", label: tr("Nháp", "草稿") },
@@ -630,6 +637,7 @@ export function CampaignBoard(props: {
           },
         })}
       />
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
       <Drawer title={selected?.name ?? tr("Chiến dịch", "活动")} open={selected !== null || createOpen} width={560} onClose={() => { setSelected(null); setCreateOpen(false); }}>
         {createOpen ? (
           <Form layout="vertical" requiredMark={false} onFinish={() => void create()}>
@@ -722,7 +730,7 @@ export function CampaignBoard(props: {
                 style={{ marginTop: 12 }}
                 size="small"
                 rowKey={(row) => `${row.game_account ?? "member"}-${row.status}-${row.updated_at}`}
-                pagination={false}
+                pagination={clientPagination}
                 dataSource={people}
                 locale={{ emptyText: tr("Chưa có lượt gọi.", "还没有呼叫记录。") }}
                 columns={[

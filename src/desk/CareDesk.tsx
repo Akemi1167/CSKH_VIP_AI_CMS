@@ -7,6 +7,7 @@ import { ApiError, api } from "../api.ts";
 import { careLabelName, formatStamp } from "../copy.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
+import { ListPager, clientPagination } from "./pager.tsx";
 
 type Reminder = { id: string; customer_ref: string; site: string | null; due_on: string };
 type HistoryItem = {
@@ -148,7 +149,7 @@ export function CareHome(props: { canReadTasks: boolean; canReport: boolean; onU
           <Table
             rowKey="id"
             size="middle"
-            pagination={false}
+            pagination={clientPagination}
             dataSource={reminders}
             columns={[
               { title: tr("Hội viên", "会员"), dataIndex: "customer_ref", ellipsis: true },
@@ -234,7 +235,7 @@ export function ContactBoard(props: { onUnauthorized: () => void; onMfaSetup: ()
         rowKey="id"
         size="middle"
         loading={loading}
-        pagination={false}
+        pagination={clientPagination}
         dataSource={reminders}
         locale={{ emptyText: loading ? " " : tr("Không có lịch hẹn.", "没有预约。") }}
         columns={[
@@ -254,6 +255,8 @@ export function ContactBoard(props: { onUnauthorized: () => void; onMfaSetup: ()
 export function CareHistoryBoard(props: { onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
   const [items, setItems] = useState<HistoryItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -274,10 +277,11 @@ export function CareHistoryBoard(props: { onUnauthorized: () => void; onMfaSetup
 
   useEffect(() => {
     let ignore = false;
-    api<{ items: HistoryItem[] }>("/api/v1/care/history?limit=100")
+    api<{ items: HistoryItem[]; total?: number }>(`/api/v1/care/history?page=${page}`)
       .then((result) => {
         if (!ignore) {
           setItems(result.items);
+          setTotal(result.total ?? result.items.length);
           setError(null);
         }
       })
@@ -298,7 +302,7 @@ export function CareHistoryBoard(props: { onUnauthorized: () => void; onMfaSetup
     return () => {
       ignore = true;
     };
-  }, [failAuth]);
+  }, [failAuth, page]);
 
   return (
     <section>
@@ -311,7 +315,8 @@ export function CareHistoryBoard(props: { onUnauthorized: () => void; onMfaSetup
         </div>
       </div>
       {error ? <ErrorAlert error={error} /> : null}
-      <HistoryTable loading={loading} items={items} emptyText={tr("Chưa có lịch sử.", "还没有记录。")} />
+      <HistoryTable loading={loading} items={items} emptyText={tr("Chưa có lịch sử.", "还没有记录。")} paged />
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
     </section>
   );
 }
@@ -401,7 +406,7 @@ export function PersonalReportBoard(props: { onUnauthorized: () => void; onMfaSe
   );
 }
 
-function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText: string }) {
+function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText: string; paged?: boolean }) {
   const tr = useTr();
   const columns: TableColumnsType<HistoryItem> = [
     { title: tr("Lúc", "时间"), dataIndex: "created_at", width: 160, render: (value: string) => formatStamp(value) },
@@ -418,7 +423,7 @@ function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText
       loading={props.loading}
       columns={columns}
       dataSource={props.items}
-      pagination={false}
+      pagination={props.paged ? false : clientPagination}
       locale={{ emptyText: props.loading ? " " : props.emptyText }}
     />
   );

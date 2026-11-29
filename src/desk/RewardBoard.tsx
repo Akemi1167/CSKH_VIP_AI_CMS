@@ -1,11 +1,12 @@
 import { ReloadOutlined } from "@ant-design/icons";
 import { Button, Input, Select, Table, Tag, Typography } from "antd";
 import type { TableColumnsType } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import type { VipCustomer } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { ListPager } from "./pager.tsx";
 import { useTr } from "./language.tsx";
 
 type Grant = {
@@ -29,6 +30,10 @@ function currentPeriod(): string {
 export function RewardBoard(props: { canReadCustomers: boolean; onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
   const [period, setPeriod] = useState(currentPeriod);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageRef = useRef(1);
+  pageRef.current = page;
   const [applied, setApplied] = useState(period);
   const [items, setItems] = useState<Grant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,13 +61,15 @@ export function RewardBoard(props: { canReadCustomers: boolean; onUnauthorized: 
     [props.onUnauthorized, props.onMfaSetup],
   );
 
-  const load = useCallback(async (nextPeriod: string) => {
+  const load = useCallback(async (nextPeriod: string, nextPage = pageRef.current) => {
     const params = new URLSearchParams();
+    params.set("page", String(nextPage));
     if (/^[0-9]{4}-[0-9]{2}$/.test(nextPeriod)) {
       params.set("period", nextPeriod);
     }
-    const result = await api<{ items: Grant[] }>(`/api/v1/rewards${params.size > 0 ? `?${params.toString()}` : ""}`);
+    const result = await api<{ items: Grant[]; total?: number }>(`/api/v1/rewards?${params.toString()}`);
     setItems(result.items);
+    setTotal(result.total ?? result.items.length);
     setError(null);
   }, []);
 
@@ -74,7 +81,7 @@ export function RewardBoard(props: { canReadCustomers: boolean; onUnauthorized: 
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    Promise.all([load(applied), loadRules()])
+    Promise.all([load(applied, page), loadRules()])
       .catch((caught: unknown) => {
         if (ignore) {
           return;
@@ -92,7 +99,7 @@ export function RewardBoard(props: { canReadCustomers: boolean; onUnauthorized: 
     return () => {
       ignore = true;
     };
-  }, [applied, failAuth, load, loadRules]);
+  }, [applied, failAuth, load, loadRules, page]);
 
   async function search() {
     const q = query.trim();
@@ -241,7 +248,7 @@ export function RewardBoard(props: { canReadCustomers: boolean; onUnauthorized: 
       </div>
       <div className="filter-bar">
         <div className="filter-bar__fields">
-          <Input value={period} maxLength={7} placeholder="2026-10" style={{ width: 120 }} onChange={(event) => setPeriod(event.target.value)} onPressEnter={() => setApplied(period.trim())} />
+          <Input value={period} maxLength={7} placeholder="2026-10" style={{ width: 120 }} onChange={(event) => setPeriod(event.target.value)} onPressEnter={() => { setPage(1); setApplied(period.trim()); }} />
           {props.canReadCustomers ? (
             <>
               <Input value={query} placeholder={tr("Tài khoản hoặc trang", "账号或站点")} style={{ width: 220 }} onChange={(event) => setQuery(event.target.value)} onPressEnter={() => void search()} />
@@ -263,6 +270,7 @@ export function RewardBoard(props: { canReadCustomers: boolean; onUnauthorized: 
         </div>
       </div>
       <Table rowKey="id" size="middle" loading={loading} columns={columns} dataSource={items} pagination={false} locale={{ emptyText: tr("Chưa có lần duyệt.", "还没有审批记录。") }} />
+      <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
     </section>
   );
 }

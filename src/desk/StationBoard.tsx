@@ -6,6 +6,7 @@ import { ApiError, api, toApiUrl } from "../api.ts";
 import { useTr } from "./language.tsx";
 import type { Staff } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { clientPagination } from "./pager.tsx";
 
 type StationMember = {
   id: string;
@@ -203,7 +204,7 @@ export function StationBoard(props: { canWrite: boolean; onUnauthorized: () => v
       </div>
       {error ? <ErrorAlert error={error} /> : null}
       {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
-      <Table rowKey="code" columns={columns} dataSource={items} loading={loading} pagination={false} />
+      <Table rowKey="code" columns={columns} dataSource={items} loading={loading} pagination={clientPagination} />
       <Modal
         title={tr("Tắt hậu đài", "停用站点")}
         open={pendingOff !== null}
