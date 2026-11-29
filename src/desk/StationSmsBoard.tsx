@@ -77,13 +77,6 @@ export function StationSmsBoard(props: { canWrite: boolean; canTest: boolean; ca
       render: (body: string) => body.trim() || tr("Chưa có", "暂无"),
     },
     {
-      title: tr("Link đích", "目标链接"),
-      dataIndex: "destination_url",
-      width: 240,
-      ellipsis: true,
-      render: (value: string | null) => value || "—",
-    },
-    {
       title: "",
       width: 90,
       render: (_, row) =>
@@ -519,24 +512,14 @@ function EditSms(props: {
 }) {
   const tr = useTr();
   const [body, setBody] = useState(props.template.body);
-  const [destination, setDestination] = useState(props.template.destination_url ?? "");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function submit() {
     const text = body.trim();
-    const url = destination.trim();
     if (text.length === 0) {
       setFieldError(tr("Cần nội dung tin.", "请填写短信内容。"));
-      return;
-    }
-    if (text.includes("{link}") && url.length === 0) {
-      setFieldError(tr("Nội dung có {link} thì cần link đích https.", "内容包含 {link} 时需要 https 目标链接。"));
-      return;
-    }
-    if (url.length > 0 && !url.startsWith("https://")) {
-      setFieldError(tr("Link đích phải bắt đầu bằng https://.", "目标链接必须以 https:// 开头。"));
       return;
     }
     setFieldError(null);
@@ -545,7 +528,7 @@ function EditSms(props: {
     try {
       const saved = await api<StationSms>(`/api/v1/stations/${encodeURIComponent(props.template.code)}/sms`, {
         method: "PUT",
-        body: { body: text, destination_url: url.length > 0 ? url : null },
+        body: { body: text },
       });
       props.onSaved(saved);
     } catch (caught) {
@@ -568,11 +551,8 @@ function EditSms(props: {
     <Modal title={tr(`Tin nhắn ${props.template.code}`, `短信 ${props.template.code}`)} open centered width={520} confirmLoading={saving} okText={tr("Lưu", "保存")} cancelText={tr("Đóng", "关闭")} onCancel={props.onClose} onOk={() => void submit()}>
       <ErrorAlert error={error} />
       <Form layout="vertical" requiredMark={false}>
-        <Form.Item label={tr("Nội dung", "内容")} validateStatus={fieldError ? "error" : ""} help={fieldError || tr("Viết {link} ở chỗ cần gắn mã chiến dịch. Mẫu mới không đổi chiến dịch đã tạo.", "在需要插入活动码的位置写 {link}。新模板不会改变已创建的活动。")}>
+        <Form.Item label={tr("Nội dung", "内容")} validateStatus={fieldError ? "error" : ""} help={fieldError || tr("Viết {account} ở chỗ cần điền tên tài khoản game. Không thấy tài khoản thì chỗ đó để trống.", "在需要填入游戏账号的位置写 {account}。找不到账号则留空。")}>
           <Input.TextArea rows={5} value={body} maxLength={1024} onChange={(event) => setBody(event.target.value)} />
-        </Form.Item>
-        <Form.Item label={tr("Link đích", "目标链接")}>
-          <Input value={destination} maxLength={300} placeholder="https://" onChange={(event) => setDestination(event.target.value)} />
         </Form.Item>
       </Form>
     </Modal>
