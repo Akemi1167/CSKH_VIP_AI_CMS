@@ -86,6 +86,8 @@ export function StaffEditor(props: {
       {props.blockReason ? <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={props.blockReason} /> : null}
       {copied === "failed" ? <Alert type="error" showIcon style={{ marginBottom: 12 }} message={tr("Trình duyệt chặn sao chép. Hãy chọn chuỗi và chép tay.", "浏览器阻止了复制。请选中内容手动复制。")} /> : null}
 
+      <div className="staff-columns">
+      <div className="staff-column">
       {props.mode === "create" ? (
         <Form.Item label={tr("Tên đăng nhập", "用户名")} validateStatus={props.fieldErrors.username ? "error" : ""} help={props.fieldErrors.username}>
           <Input
@@ -140,8 +142,73 @@ export function StaffEditor(props: {
         ) : null}
       </div>
 
+      {props.draft.role_codes.includes("agent") ? (
+        <Form.Item label={tr("Đài chăm sóc", "负责站点")}>
+          <Select
+            mode="multiple"
+            allowClear
+            disabled={!props.canWrite}
+            placeholder={props.stations.length === 0 ? tr("Chưa có đài đang mở", "没有已开启的站点") : tr("Chọn một hoặc nhiều đài", "选择一个或多个站点")}
+            value={props.draft.stations}
+            options={[...new Set([...props.stations, ...props.draft.stations])].sort().map((code) => ({ value: code, label: code }))}
+            onChange={(stations) => props.onChange({ ...props.draft, stations })}
+          />
+          <p className="page-note">{tr("Một nhân viên có thể chăm nhiều đài. Hàng chờ chỉ giao hội viên của những đài đã chọn.", "一名员工可以负责多个站点。队列只会分配所选站点的会员。")}</p>
+        </Form.Item>
+      ) : null}
+
+      <Form.Item
+        label={props.mode === "create" ? tr("Mật khẩu tạm", "临时密码") : tr("Mật khẩu mới", "新密码")}
+        validateStatus={props.fieldErrors.password ? "error" : ""}
+        help={props.fieldErrors.password || (props.mode === "create" ? tr("Gửi mật khẩu này cho người đó. CMS không lưu lại.", "请把这个密码发给对方。后台不会保存。") : tr("Để trống nếu không đổi.", "不修改请留空。"))}
+      >
+        <Input.Password
+          autoComplete="new-password"
+          spellCheck={false}
+          disabled={!props.canWrite}
+          visibilityToggle={{ visible: reveal, onVisibleChange: setReveal }}
+          value={props.draft.password}
+          onChange={(event) => props.onChange({ ...props.draft, password: event.target.value })}
+        />
+        <div className="staff-password-actions">
+          <button
+            type="button"
+            disabled={!props.canWrite}
+            onClick={() => {
+              setReveal(true);
+              props.onChange({ ...props.draft, password: generatePassword() });
+            }}
+          >
+            {tr("Tạo mật khẩu", "生成密码")}
+          </button>
+          {props.draft.password ? (
+            <button type="button" onClick={() => void copy(props.draft.password, "password")}>
+              {copied === "password" ? tr("Đã chép", "已复制") : tr("Chép", "复制")}
+            </button>
+          ) : null}
+        </div>
+      </Form.Item>
+
+      {props.needsConfirm ? (
+        <Form.Item
+          label={tr("Mật khẩu của bạn", "你的密码")}
+          validateStatus={props.fieldErrors.current_password ? "error" : ""}
+          help={props.fieldErrors.current_password || tr("Phiên đăng nhập không đủ. Nhập mật khẩu bạn đang dùng để xác nhận.", "登录会话权限不足。请输入你正在使用的密码以确认。")}
+        >
+          <Input.Password
+            autoComplete="current-password"
+            spellCheck={false}
+            disabled={!props.canWrite}
+            value={props.confirmPassword}
+            onChange={(event) => props.onConfirmPassword(event.target.value)}
+          />
+        </Form.Item>
+      ) : null}
+      </div>
+
+      <div className="staff-column">
       <Form.Item label={tr("Vai trò", "角色")} validateStatus={props.fieldErrors.role_codes ? "error" : ""} help={props.fieldErrors.role_codes}>
-        <div className="role-list">
+        <div className="role-list role-list--pair">
           {roleOptions.map((code) => {
             const role = props.roles.find((item) => item.code === code);
             const checked = props.draft.role_codes.includes(code);
@@ -210,69 +277,8 @@ export function StaffEditor(props: {
         </div>
         <p className="page-note">{tr("Hàng chờ chỉ giao đúng loại hội thoại đã bật. Tắt cả hai thì người này không nhận hội thoại mới. Nút nhận việc trên desk vẫn phải bật.", "队列只分配已开启的会话类型。两项都关闭则不再接收新会话。工作台上的接单开关仍需打开。")}</p>
       </Form.Item>
-
-      {props.draft.role_codes.includes("agent") ? (
-        <Form.Item label={tr("Đài chăm sóc", "负责站点")}>
-          <Select
-            mode="multiple"
-            allowClear
-            disabled={!props.canWrite}
-            placeholder={props.stations.length === 0 ? tr("Chưa có đài đang mở", "没有已开启的站点") : tr("Chọn một hoặc nhiều đài", "选择一个或多个站点")}
-            value={props.draft.stations}
-            options={[...new Set([...props.stations, ...props.draft.stations])].sort().map((code) => ({ value: code, label: code }))}
-            onChange={(stations) => props.onChange({ ...props.draft, stations })}
-          />
-          <p className="page-note">{tr("Một nhân viên có thể chăm nhiều đài. Hàng chờ chỉ giao hội viên của những đài đã chọn.", "一名员工可以负责多个站点。队列只会分配所选站点的会员。")}</p>
-        </Form.Item>
-      ) : null}
-
-      <Form.Item
-        label={props.mode === "create" ? tr("Mật khẩu tạm", "临时密码") : tr("Mật khẩu mới", "新密码")}
-        validateStatus={props.fieldErrors.password ? "error" : ""}
-        help={props.fieldErrors.password || (props.mode === "create" ? tr("Gửi mật khẩu này cho người đó. CMS không lưu lại.", "请把这个密码发给对方。后台不会保存。") : tr("Để trống nếu không đổi.", "不修改请留空。"))}
-      >
-        <Input.Password
-          autoComplete="new-password"
-          spellCheck={false}
-          disabled={!props.canWrite}
-          visibilityToggle={{ visible: reveal, onVisibleChange: setReveal }}
-          value={props.draft.password}
-          onChange={(event) => props.onChange({ ...props.draft, password: event.target.value })}
-        />
-        <div className="staff-password-actions">
-          <button
-            type="button"
-            disabled={!props.canWrite}
-            onClick={() => {
-              setReveal(true);
-              props.onChange({ ...props.draft, password: generatePassword() });
-            }}
-          >
-            {tr("Tạo mật khẩu", "生成密码")}
-          </button>
-          {props.draft.password ? (
-            <button type="button" onClick={() => void copy(props.draft.password, "password")}>
-              {copied === "password" ? tr("Đã chép", "已复制") : tr("Chép", "复制")}
-            </button>
-          ) : null}
-        </div>
-      </Form.Item>
-
-      {props.needsConfirm ? (
-        <Form.Item
-          label={tr("Mật khẩu của bạn", "你的密码")}
-          validateStatus={props.fieldErrors.current_password ? "error" : ""}
-          help={props.fieldErrors.current_password || tr("Phiên đăng nhập không đủ. Nhập mật khẩu bạn đang dùng để xác nhận.", "登录会话权限不足。请输入你正在使用的密码以确认。")}
-        >
-          <Input.Password
-            autoComplete="current-password"
-            spellCheck={false}
-            disabled={!props.canWrite}
-            value={props.confirmPassword}
-            onChange={(event) => props.onConfirmPassword(event.target.value)}
-          />
-        </Form.Item>
-      ) : null}
+      </div>
+      </div>
 
       {props.endsOwnSession ? <p className="page-note">{tr("Lưu vai trò hoặc mật khẩu của chính bạn sẽ đăng xuất phiên này.", "保存你自己的角色或密码会使当前会话退出。")}</p> : null}
       {!props.canWrite ? <p className="page-note">{tr("Bạn xem được hồ sơ này. Sửa nhân sự cần quyền riêng.", "你可以查看这份资料。修改员工需要单独权限。")}</p> : null}

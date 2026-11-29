@@ -2265,9 +2265,16 @@ a {
   overflow-wrap: anywhere;
 }
 
+.staff-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 8px 28px;
+  align-items: start;
+}
+
 .staff-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -2385,7 +2392,8 @@ a {
   cursor: default;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 800px) {
+  .staff-columns,
   .staff-split,
   .role-list--pair {
     grid-template-columns: 1fr;

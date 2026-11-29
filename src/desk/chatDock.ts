@@ -147,6 +147,10 @@ export function setDockDraft(id: string, draft: string): void {
   }
 }
 
+export function patchDockTask(id: string, patch: Partial<Pick<DockTask, "status" | "version">>): void {
+  commit(snapshot.map((window) => (window.task.id === id ? { ...window, task: { ...window.task, ...patch } } : window)));
+}
+
 export function replaceDockTask(task: DockTask): void {
   commit(
     snapshot.map((window) => {

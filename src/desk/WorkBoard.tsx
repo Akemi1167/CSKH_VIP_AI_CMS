@@ -357,9 +357,9 @@ export function WorkBoard(props: {
     };
   }, []);
 
-  async function openTask(id: string, keepDraft = false) {
+  async function openTask(id: string, keepDraft = false, refresh = false) {
     const cached = opened.current.get(id);
-    if (!keepDraft && detailRef.current?.id === id && (cached?.messages.length ?? 0) > 0) {
+    if (!refresh && !keepDraft && detailRef.current?.id === id && (cached?.messages.length ?? 0) > 0) {
       markInboxRead(id);
       return;
     }
@@ -367,7 +367,7 @@ export function WorkBoard(props: {
     setError(null);
     const row = items.find((item) => item.id === id);
     const known = cached ?? (row ? previewDetail(row) : null);
-    if (known) {
+    if (known && !refresh) {
       setDetail(known);
     }
     if (!keepDraft) {
@@ -406,9 +406,20 @@ export function WorkBoard(props: {
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/v1/tasks/${detail.id}`, { method: "PATCH", body: { version: detail.version, status: next } });
+      const saved = await api<{ id: string; status: string; version: number }>(`/api/v1/tasks/${detail.id}`, {
+        method: "PATCH",
+        body: { version: detail.version, status: next },
+      });
+      setDetail((current) => {
+        if (!current || current.id !== saved.id) {
+          return current;
+        }
+        const updated = { ...current, status: asStatus(saved.status, current.status), version: saved.version };
+        rememberDetail(updated);
+        return updated;
+      });
       await load(status, assigneeId);
-      await openTask(detail.id);
+      await openTask(detail.id, true, true);
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không đổi được trạng thái", "无法更改状态"), "");
       if (!failAuth(problem)) {
@@ -804,8 +815,9 @@ export function WorkBoard(props: {
               showSearch
               optionFilterProp="label"
               value={assigneeId || "all"}
-              style={{ width: 200 }}
-              options={[{ value: "all", label: tr("Mọi nhân viên", "全部员工") }, ...roster.map((person) => ({ value: person.id, label: person.display_name }))]}
+              style={{ minWidth: 240 }}
+              popupMatchSelectWidth={false}
+              options={[{ value: "all", label: tr("Mọi nhân viên", "全部员工") }, ...roster.map((person) => ({ value: person.id, label: staffName(person) }))]}
               onChange={(value: string) => { setPage(1); setAssigneeId(value === "all" ? "" : value); }}
             />
           ) : null}
@@ -1146,9 +1158,13 @@ export function WorkBoard(props: {
   );
 }
 
-function receiverLabel(person: Staff, selfId: string, tr: (vi: string, zh: string) => string): string {
+function staffName(person: Pick<Staff, "display_name" | "stations">): string {
   const stations = (person.stations ?? []).filter(Boolean).join(", ");
-  const name = stations ? `${person.display_name} · ${stations}` : person.display_name;
+  return stations ? `${person.display_name} · ${stations}` : person.display_name;
+}
+
+function receiverLabel(person: Staff, selfId: string, tr: (vi: string, zh: string) => string): string {
+  const name = staffName(person);
   return person.id === selfId ? tr(`${name} — thu về mình`, `${name} — 收回给自己`) : name;
 }
 

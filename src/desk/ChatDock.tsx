@@ -6,7 +6,7 @@ import { imageFromPaste } from "../clipboardImage.ts";
 import { formatStamp } from "../copy.ts";
 import { ChatBody } from "./ChatBody.tsx";
 import { bindInboxBoard, markInboxRead, reportTaskRead, sendStaffReply, staffChatLive } from "./inboxWatch.ts";
-import { applyDockLiveMessage, applyDockLiveTask, applyDockRead, closeDockChat, noteDockFocus, replaceDockTask, seedDockBubble, setDockDraft, setDockExpanded, useChatDock, type DockMessage, type DockTask } from "./chatDock.ts";
+import { applyDockLiveMessage, applyDockLiveTask, applyDockRead, closeDockChat, noteDockFocus, patchDockTask, replaceDockTask, seedDockBubble, setDockDraft, setDockExpanded, useChatDock, type DockMessage, type DockTask } from "./chatDock.ts";
 import { showReadMark } from "../readMark.ts";
 import { useTr } from "./language.tsx";
 
@@ -139,7 +139,8 @@ export function ChatDock(props: {
     setBusyId(id);
     setErrors((current) => ({ ...current, [id]: "" }));
     try {
-      await api(`/api/v1/tasks/${id}`, { method: "PATCH", body: { version, status } });
+      const saved = await api<{ id: string; status: string; version: number }>(`/api/v1/tasks/${id}`, { method: "PATCH", body: { version, status } });
+      patchDockTask(id, { status: saved.status, version: saved.version });
       await refresh(id);
     } catch (caught) {
       fail(id, caught);
