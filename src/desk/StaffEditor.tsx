@@ -100,9 +100,10 @@ export function StaffEditor(props: {
           />
         </Form.Item>
       ) : (
-        <p className="page-note" style={{ marginTop: 0 }}>
-          {tr(`Tên đăng nhập ${props.draft.username}`, `用户名 ${props.draft.username}`)}
-        </p>
+        <div className="staff-identity">
+          <span>{tr("Tên đăng nhập", "用户名")}</span>
+          <strong>{props.draft.username}</strong>
+        </div>
       )}
 
       <Form.Item label={tr("Tên hiển thị", "显示名称")} validateStatus={props.fieldErrors.display_name ? "error" : ""} help={props.fieldErrors.display_name}>
@@ -158,17 +159,20 @@ export function StaffEditor(props: {
           })}
         </div>
         {access.length > 0 ? (
-          <p className="perm-box">
-            {preview.join(", ")}
-            {hiddenCount > 0 ? tr(` và ${hiddenCount} quyền khác. `, `，另有 ${hiddenCount} 项权限。`) : " "}
+          <div className="perm-list">
+            {preview.map((label) => (
+              <span key={label} className="perm-chip">
+                {label}
+              </span>
+            ))}
             {access.length > 4 ? (
-              <button type="button" className="text-button" onClick={() => setShowAllPerms((value) => !value)}>
-                {showAllPerms ? tr("Thu gọn", "收起") : tr("Hiện đủ", "展开全部")}
+              <button type="button" className="perm-chip perm-chip--more" onClick={() => setShowAllPerms((value) => !value)}>
+                {showAllPerms ? tr("Thu gọn", "收起") : tr(`+${hiddenCount} quyền`, `+${hiddenCount} 项`)}
               </button>
             ) : null}
-          </p>
+          </div>
         ) : (
-          <p className="perm-box">{tr("Chưa chọn vai trò.", "尚未选择角色。")}</p>
+          <p className="page-note">{tr("Chưa chọn vai trò.", "尚未选择角色。")}</p>
         )}
         {props.isSelf ? <p className="page-note">{tr("Bạn không tự khóa tài khoản đang dùng.", "你不能锁定自己正在使用的账号。")}</p> : null}
         {locks ? <p className="page-note">{tr("Khóa sẽ đăng xuất người này khỏi mọi thiết bị.", "锁定后此人会从所有设备退出。")}</p> : null}
@@ -176,7 +180,7 @@ export function StaffEditor(props: {
       </Form.Item>
 
       <Form.Item label={tr("Chức năng làm việc", "工作职能")}>
-        <div className="role-list">
+        <div className="role-list role-list--pair">
           {(
             [
               ["web_chat", tr("Nhận chat website", "接收网站聊天")],
@@ -238,7 +242,6 @@ export function StaffEditor(props: {
         <div className="staff-password-actions">
           <button
             type="button"
-            className="text-button"
             disabled={!props.canWrite}
             onClick={() => {
               setReveal(true);
@@ -248,7 +251,7 @@ export function StaffEditor(props: {
             {tr("Tạo mật khẩu", "生成密码")}
           </button>
           {props.draft.password ? (
-            <button type="button" className="text-button" onClick={() => void copy(props.draft.password, "password")}>
+            <button type="button" onClick={() => void copy(props.draft.password, "password")}>
               {copied === "password" ? tr("Đã chép", "已复制") : tr("Chép", "复制")}
             </button>
           ) : null}

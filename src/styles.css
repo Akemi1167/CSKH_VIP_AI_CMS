@@ -2234,7 +2234,35 @@ a {
 }
 
 .staff-form .ant-form-item {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+}
+
+.staff-form .page-note {
+  margin: 8px 0 0;
+}
+
+.staff-identity {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  background: var(--c-sunken);
+}
+
+.staff-identity span {
+  color: var(--c-subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.staff-identity strong {
+  color: var(--c-fg);
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .staff-split {
@@ -2249,6 +2277,11 @@ a {
   gap: 8px;
 }
 
+.role-list--pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
 .role-row {
   display: flex;
   align-items: center;
@@ -2257,13 +2290,15 @@ a {
   padding: 10px 12px;
   border: 1px solid var(--c-border);
   border-radius: 8px;
-  background: var(--c-elevated);
+  background: var(--c-card);
+  box-shadow: inset 3px 0 0 transparent;
   cursor: pointer;
 }
 
 .role-row--on {
-  border-color: rgba(22, 163, 74, 0.85);
-  background: rgba(22, 163, 74, 0.1);
+  border-color: var(--c-primary);
+  background: color-mix(in srgb, var(--c-primary) 16%, var(--c-card));
+  box-shadow: inset 3px 0 0 var(--c-primary);
 }
 
 .role-row__name {
@@ -2274,18 +2309,37 @@ a {
 }
 
 .role-row__meta {
-  color: var(--c-subtle);
+  color: var(--c-muted);
   font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.perm-box {
-  margin: 8px 0 0;
-  max-height: 88px;
-  overflow: auto;
-  color: var(--c-muted);
+.perm-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.perm-chip {
+  margin: 0;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--c-sunken);
+  color: var(--c-fg);
+  font: inherit;
   font-size: 12px;
-  line-height: 1.55;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.perm-chip--more {
+  background: transparent;
+  border: 1px solid var(--c-border);
+  color: var(--c-primary-light);
+  cursor: pointer;
 }
 
 .text-button {
@@ -2309,12 +2363,31 @@ a {
 .staff-password-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.staff-password-actions button {
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  background: var(--c-card);
+  color: var(--c-fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
+.staff-password-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 @media (max-width: 560px) {
-  .staff-split {
+  .staff-split,
+  .role-list--pair {
     grid-template-columns: 1fr;
   }
 }

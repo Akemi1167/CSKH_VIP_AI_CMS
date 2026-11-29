@@ -712,7 +712,7 @@ export function StaffBoard(props: {
         title={selection.kind === "create" ? tr("Thêm nhân viên", "添加员工") : draft ? tr(`Sửa ${draft.display_name || draft.username}`, `编辑 ${draft.display_name || draft.username}`) : tr("Sửa nhân viên", "编辑员工")}
         open={editorOpen}
         centered
-        width={480}
+        width={560}
         styles={{ body: { maxHeight: "calc(100vh - 220px)", overflowY: "auto" } }}
         onCancel={() => choose({ kind: "idle" })}
         okText={selection.kind === "create" ? tr("Tạo nhân viên", "创建员工") : draft?.status === "disabled" ? tr("Lưu và khóa", "保存并锁定") : tr("Lưu thay đổi", "保存更改")}

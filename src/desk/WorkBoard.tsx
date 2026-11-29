@@ -1133,7 +1133,7 @@ export function WorkBoard(props: {
               onChange={setUserId}
               options={staff.map((person) => ({
                 value: person.id,
-                label: person.id === props.selfId ? tr(`${person.display_name} — thu về mình`, `${person.display_name} — 收回给自己`) : person.display_name,
+                label: receiverLabel(person, props.selfId, tr),
               }))}
             />
           </Form.Item>
@@ -1144,6 +1144,12 @@ export function WorkBoard(props: {
       </Modal>
     </section>
   );
+}
+
+function receiverLabel(person: Staff, selfId: string, tr: (vi: string, zh: string) => string): string {
+  const stations = (person.stations ?? []).filter(Boolean).join(", ");
+  const name = stations ? `${person.display_name} · ${stations}` : person.display_name;
+  return person.id === selfId ? tr(`${name} — thu về mình`, `${name} — 收回给自己`) : name;
 }
 
 function customerPlace(ip?: string | null, country?: string | null): string {
