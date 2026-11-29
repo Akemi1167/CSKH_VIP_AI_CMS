@@ -86,7 +86,7 @@ export function TestVoice(props: { onUnauthorized: () => void; onMfaSetup: () =>
         {tr("Gọi thử một số", "试呼一个号码")}
       </Typography.Title>
       <p className="page-note" style={{ marginTop: 0 }}>
-        {tr("Một cuộc gọi AI tới số bạn nhập, từ 8 giờ đến 23 giờ giờ Việt Nam. Ghi âm bật. Mỗi lần cách nhau 30 giây.", "向你输入的号码发起一通 AI 呼叫，时间为越南时间 8 点至 23 点。已开启录音。每次间隔 30 秒。")}
+        {tr("Một cuộc gọi AI tới số bạn nhập, bất kỳ giờ nào. Ghi âm bật. Mỗi lần cách nhau 30 giây.", "向你输入的号码发起一通 AI 呼叫，全天可呼。已开启录音。每次间隔 30 秒。")}
       </p>
       <ErrorAlert error={error} />
       {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
