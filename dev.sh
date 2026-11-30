@@ -28,6 +28,8 @@ echo -e "${YELLOW}🧱 Build lại các service (không dùng cache)...${NC}"
 docker compose build --no-cache "${SERVICES[@]}"
 
 echo -e "${YELLOW}🚀 Khởi động lại các service...${NC}"
-docker compose up -d --force-recreate "${SERVICES[@]}"
+# Compose còn nhớ mã container đã mất thì --force-recreate báo "No such container".
+docker rm -f cskh_vip_cms >/dev/null 2>&1 || true
+docker compose up -d --remove-orphans "${SERVICES[@]}"
 
 echo -e "${GREEN}✅ Done!${NC}"
