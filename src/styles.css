@@ -724,6 +724,7 @@ a {
 
 .chat-compose {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: flex-end;
   padding: 12px;
@@ -746,6 +747,36 @@ a {
 
 .chat-compose__error {
   color: #f87171;
+}
+
+.chat-staged {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-staged img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.chat-staged button,
+.chat-recall {
+  border: 0;
+  background: transparent;
+  color: var(--c-subtle);
+  cursor: pointer;
+  padding: 0;
+  font-size: 12px;
+}
+
+.chat-recalled {
+  margin: 0;
+  color: var(--c-subtle);
+  font-style: italic;
 }
 
 .chat-compose .ant-input,
@@ -1366,6 +1397,7 @@ a {
 
 .chat-dock__compose {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: flex-end;
   padding: 8px;
@@ -2869,13 +2901,13 @@ html button.leave-dot.leave-dot--blocked {
   position: relative;
   min-height: 100vh;
   overflow: hidden;
-  color: var(--c-fg);
+  color: #111827;
 }
 
 .login-bg {
   position: absolute;
   inset: 0;
-  background: #07090e;
+  background: #eef3f8;
   overflow: hidden;
 }
 
@@ -2883,8 +2915,8 @@ html button.leave-dot.leave-dot--blocked {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(var(--c-hover) 1px, transparent 1px),
-    linear-gradient(90deg, var(--c-hover) 1px, transparent 1px);
+    linear-gradient(rgba(17, 24, 39, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(17, 24, 39, 0.07) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
 }
@@ -2901,7 +2933,7 @@ html button.leave-dot.leave-dot--blocked {
   top: 8%;
   width: 20rem;
   height: 20rem;
-  background: rgba(99, 102, 241, 0.28);
+  background: rgba(22, 163, 74, 0.16);
   animation: login-orb-float 14s ease-in-out infinite;
 }
 
@@ -2910,7 +2942,7 @@ html button.leave-dot.leave-dot--blocked {
   top: 14%;
   width: 28rem;
   height: 28rem;
-  background: rgba(239, 68, 68, 0.14);
+  background: rgba(37, 99, 235, 0.1);
   animation: login-orb-float 18s ease-in-out infinite reverse;
 }
 
@@ -2919,7 +2951,7 @@ html button.leave-dot.leave-dot--blocked {
   left: 18%;
   width: 24rem;
   height: 24rem;
-  background: rgba(129, 140, 248, 0.2);
+  background: rgba(22, 163, 74, 0.1);
   animation: login-orb-float 16s ease-in-out infinite;
   animation-delay: -4s;
 }
@@ -2929,7 +2961,7 @@ html button.leave-dot.leave-dot--blocked {
   right: 12%;
   width: 18rem;
   height: 18rem;
-  background: rgba(244, 63, 94, 0.12);
+  background: rgba(37, 99, 235, 0.08);
   animation: login-orb-float 20s ease-in-out infinite reverse;
   animation-delay: -2s;
 }
@@ -2952,7 +2984,7 @@ html button.leave-dot.leave-dot--blocked {
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(74, 222, 128, 0.35), transparent);
+  background: linear-gradient(90deg, transparent, rgba(22, 101, 52, 0.28), transparent);
   animation: login-scan-line 8s linear infinite;
 }
 
@@ -2974,7 +3006,7 @@ html button.leave-dot.leave-dot--blocked {
 .login-spotlight {
   position: absolute;
   inset: -20%;
-  background: linear-gradient(105deg, transparent 0%, rgba(99, 102, 241, 0.12) 35%, rgba(239, 68, 68, 0.08) 50%, rgba(129, 140, 248, 0.1) 65%, transparent 100%);
+  background: linear-gradient(105deg, transparent 0%, rgba(22, 163, 74, 0.08) 40%, rgba(37, 99, 235, 0.06) 60%, transparent 100%);
   filter: blur(40px);
   animation: login-spotlight-sweep 10s ease-in-out infinite;
 }
@@ -3020,7 +3052,7 @@ html button.leave-dot.leave-dot--blocked {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #f0fdf4;
+  color: #14532d;
 }
 
 .login-shell__hint,
@@ -3028,7 +3060,7 @@ html button.leave-dot.leave-dot--blocked {
   margin: 0.75rem 0 0;
   text-align: center;
   font-size: 13px;
-  color: var(--c-subtle);
+  color: #374151;
 }
 
 .login-shell__footer {
@@ -3039,12 +3071,11 @@ html button.leave-dot.leave-dot--blocked {
 .login-form-card {
   position: relative;
   border-radius: 0.85rem;
-  border: 1px solid var(--c-border);
-  background: rgba(22, 25, 34, 0.92);
+  border: 1px solid #c3ccd6;
+  background: #ffffff;
   padding: 1.75rem 1.5rem 1.5rem;
-  color: var(--c-fg);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(12px);
+  color: #111827;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
 }
 
 .login-form-card::before {
@@ -3080,16 +3111,45 @@ html button.leave-dot.leave-dot--blocked {
   box-shadow: 0 0 16px rgba(239, 68, 68, 0.45);
 }
 
-.login-shell .ant-form-item-label > label {
-  color: var(--c-muted) !important;
+.login-shell .ant-form-item-label > label,
+.login-shell .ant-form-item-explain,
+.login-shell .ant-form-item-extra {
+  color: #111827 !important;
+}
+
+.login-shell .ant-form-item-explain-error {
+  color: #dc2626 !important;
 }
 
 .login-shell .ant-input,
 .login-shell .ant-input-affix-wrapper,
 .login-shell .ant-input-password {
-  background: var(--c-input) !important;
-  border-color: var(--c-border) !important;
-  color: var(--c-fg) !important;
+  background: #ffffff !important;
+  border-color: #c3ccd6 !important;
+  color: #111827 !important;
+}
+
+.login-shell .ant-input::placeholder,
+.login-shell .ant-input-affix-wrapper input::placeholder {
+  color: #6b7280 !important;
+}
+
+.login-shell .ant-input-password-icon,
+.login-shell .ant-input-suffix {
+  color: #374151 !important;
+}
+
+.login-shell .cms-lang {
+  border-color: #c3ccd6;
+  background: #f4f7fb;
+}
+
+.login-shell .cms-lang button {
+  color: #374151;
+}
+
+.login-shell .cms-lang button + button {
+  box-shadow: inset 1px 0 0 #c3ccd6;
 }
 
 .login-shell .ant-btn-primary {
@@ -3119,8 +3179,8 @@ html button.leave-dot.leave-dot--blocked {
   display: block;
   padding: 8px 10px;
   border-radius: 8px;
-  background: var(--c-elevated);
-  color: var(--c-fg);
+  background: #f4f7fb;
+  color: #111827;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: 0.04em;
   word-break: break-all;

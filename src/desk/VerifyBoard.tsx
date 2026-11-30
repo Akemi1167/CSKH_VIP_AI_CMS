@@ -1,11 +1,12 @@
 import { PictureOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Button, Form, Input, Modal, Typography } from "antd";
+import { Button, Form, Input, Modal, Popconfirm, Typography } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { imageFromPaste } from "../clipboardImage.ts";
 import { formatStamp } from "../copy.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { ChatBody } from "./ChatBody.tsx";
+import { StagedPhoto, useStagedPhoto } from "./stagedPhoto.tsx";
 import { bindInboxBoard, markVerifyRead, setVerifyFocus, useVerifyUnread } from "./inboxWatch.ts";
 import { useTr } from "./language.tsx";
 import { ListPager } from "./pager.tsx";
@@ -83,6 +84,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
   const [notice, setNotice] = useState<string | null>(null);
   const [detail, setDetail] = useState<VerifyDetail | null>(null);
   const [reply, setReply] = useState("");
+  const photo = useStagedPhoto();
   const [opening, setOpening] = useState(false);
   const [sending, setSending] = useState(false);
   const [target, setTarget] = useState<VerifyItem | null>(null);
@@ -173,6 +175,11 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
       },
       onRead: () => undefined,
       onTask: () => undefined,
+      onRecall: (event) => {
+        if (detailId.current === event.task_id) {
+          void readChat(event.task_id).catch(() => undefined);
+        }
+      },
       onRefresh: () => undefined,
     });
   }, [load, readChat]);
@@ -242,8 +249,35 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
     setReply(value);
   }
 
+  async function recallMessage(messageId: string) {
+    if (!detail || sending) {
+      return;
+    }
+    setSending(true);
+    setError(null);
+    const taskId = detail.id;
+    try {
+      await api(`/api/v1/tasks/${taskId}/messages/${messageId}/recall`, {
+        method: "POST",
+        body: { version: detail.version },
+      });
+      await readChat(taskId);
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không thu hồi được tin", "无法撤回消息"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function sendReply() {
-    if (!detail) {
+    if (!detail || sending) {
+      return;
+    }
+    if (photo.file) {
+      await sendImage(photo.file);
       return;
     }
     const text = replyRef.current.trim();
@@ -289,6 +323,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
     try {
       await api(`/api/v1/tasks/${taskId}/images?${params}`, { method: "POST", body: file });
       writeReply("");
+      photo.clear();
       await readChat(taskId);
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gửi được ảnh", "无法发送图片"), "");
@@ -386,6 +421,13 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
                       {kind === "bot" ? <span className="chat-who">Bot</span> : null}
                       <ChatBody taskId={detail.id} message={message} />
                       <time>{formatStamp(message.created_at)}</time>
+                      {kind === "agent" && message.body !== "Tin nhắn đã được thu hồi" ? (
+                        <Popconfirm title={tr("Thu hồi tin này?", "撤回这条消息？")} okText={tr("Thu hồi", "撤回")} cancelText={tr("Không", "取消")} onConfirm={() => void recallMessage(message.id)}>
+                          <button type="button" className="chat-recall" disabled={sending}>
+                            {tr("Thu hồi", "撤回")}
+                          </button>
+                        </Popconfirm>
+                      ) : null}
                     </article>
                   );
                 })}
@@ -402,13 +444,16 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
                     return;
                   }
                   event.preventDefault();
-                  void sendImage(file);
+                  if (!photo.stage(file)) {
+                    setError(new ApiError(400, "validation_error", tr("Ảnh PNG, JPEG, WEBP hoặc GIF, tối đa 5 MB", "仅支持 PNG、JPEG、WEBP 或 GIF，最大 5 MB"), ""));
+                  }
                 }}
               >
+                <StagedPhoto url={photo.url} removeLabel={tr("Bỏ ảnh", "移除图片")} onRemove={photo.clear} />
                 <Input.TextArea
                   value={reply}
                   autoSize={{ minRows: 1, maxRows: 4 }}
-                  placeholder={tr("Nhắn khách để xác minh", "给客户发消息以核验")}
+                  placeholder={tr("Nhắn hoặc dán ảnh, ấn Enter để gửi", "输入或粘贴图片，按 Enter 发送")}
                   onChange={(event) => writeReply(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
@@ -427,13 +472,13 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
                     onChange={(event) => {
                       const file = event.target.files?.[0];
                       event.currentTarget.value = "";
-                      if (file) {
-                        void sendImage(file);
+                      if (file && !photo.stage(file)) {
+                        setError(new ApiError(400, "validation_error", tr("Ảnh PNG, JPEG, WEBP hoặc GIF, tối đa 5 MB", "仅支持 PNG、JPEG、WEBP 或 GIF，最大 5 MB"), ""));
                       }
                     }}
                   />
                 </label>
-                <Button type="primary" htmlType="submit" disabled={sending || reply.trim().length === 0}>
+                <Button type="primary" htmlType="submit" disabled={sending || (reply.trim().length === 0 && !photo.file)}>
                   {tr("Gửi", "发送")}
                 </Button>
               </form>

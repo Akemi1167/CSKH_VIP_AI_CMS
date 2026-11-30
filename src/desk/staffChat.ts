@@ -38,6 +38,7 @@ type Handlers = {
   onMessage: (message: LiveChatMessage) => void;
   onRead: (event: { task_id: string; message_ids: string[]; read_at: string }) => void;
   onTask: (task: LiveChatTask) => void;
+  onRecall: (event: { message_id: string; task_id: string; version: number; body: string }) => void;
 };
 
 type Pending = {
@@ -157,6 +158,15 @@ export class StaffChat {
     }
     if (frame.type === "error") {
       this.failPending(new Error(frame.message || (deskLang() === "zh" ? "消息发送失败" : "Không gửi được tin")));
+      return;
+    }
+    if (frame.type === "recall" && frame.message_id && frame.task_id) {
+      this.handlers.onRecall({
+        message_id: frame.message_id,
+        task_id: frame.task_id,
+        version: frame.version ?? 0,
+        body: frame.body || "Tin nhắn đã được thu hồi",
+      });
       return;
     }
     if (frame.type === "read" && frame.task_id && frame.read_at && frame.message_ids && frame.message_ids.length > 0) {

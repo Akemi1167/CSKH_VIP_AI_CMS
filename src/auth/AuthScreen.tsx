@@ -10,6 +10,7 @@ import { copyText } from "../password.ts";
 import type { UserProfile } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { LangSwitch, LOGIN_TEXT, useDeskLang } from "../desk/language.tsx";
+import { lightTheme } from "../theme.ts";
 import { UiFrame } from "../uiFrame.tsx";
 
 type Step = "credentials" | "verify" | "setup";
@@ -382,7 +383,7 @@ export function AuthScreen(props: {
 function LoginFrame(props: { children: ReactNode }) {
   return (
     <UiFrame>
-    <ConfigProvider locale={useDeskLang() === "zh" ? zhCN : viVN}>
+    <ConfigProvider locale={useDeskLang() === "zh" ? zhCN : viVN} theme={{ ...lightTheme, inherit: false }}>
     <div className="login-page">
       <div className="login-bg" aria-hidden>
         <div className="login-bg__grid" />

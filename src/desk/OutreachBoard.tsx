@@ -267,7 +267,7 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
           />
           {GROUPS.map((item) => (
             <Button key={item} type={group === item ? "primary" : "default"} disabled={busy} onClick={() => { setPage(1); setGroup(item); }}>
-              {labels[item]} · {report?.counts[item] ?? 0}
+              {labels[item]} · {report?.counts?.[item] ?? 0}
             </Button>
           ))}
         </div>
@@ -283,10 +283,10 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
                 <Form.Item label={tr("Mã chiều", "维度编号")} style={{ marginBottom: 0 }}>
                   <Input value={dimensionId} inputMode="numeric" onChange={(event) => setDimensionId(event.target.value)} />
                 </Form.Item>
-                <Button type="primary" disabled={busy || (report?.counts[group] ?? 0) === 0} onClick={() => void recall()}>
+                <Button type="primary" disabled={busy || (report?.counts?.[group] ?? 0) === 0} onClick={() => void recall()}>
                   {tr(picked.length > 0 ? "Gọi lại số đã chọn" : "Gọi lại danh sách đã lọc", picked.length > 0 ? "回呼所选号码" : "回呼当前筛选名单")}
                 </Button>
-                <Button disabled={busy || (report?.counts[group] ?? 0) === 0} onClick={() => void sendSms()}>
+                <Button disabled={busy || (report?.counts?.[group] ?? 0) === 0} onClick={() => void sendSms()}>
                   {tr(picked.length > 0 ? "Gửi SMS số đã chọn" : "Gửi SMS danh sách đã lọc", picked.length > 0 ? "给所选号码发短信" : "给当前筛选名单发短信")}
                 </Button>
               </>
@@ -312,7 +312,7 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
         pagination={false}
         locale={{ emptyText: tr("Không có hội viên trong nhóm này.", "该分组没有会员。") }}
       />
-      <ListPager page={page} total={report?.total ?? report?.items.length ?? 0} disabled={loading} onChange={setPage} />
+      <ListPager page={page} total={report?.total ?? report?.items?.length ?? 0} disabled={loading} onChange={setPage} />
     </section>
   );
 }

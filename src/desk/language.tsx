@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { DeskPage } from "./routes.ts";
 
 export type DeskLang = "vi" | "zh";
@@ -39,7 +39,7 @@ export function useDeskLang(): DeskLang {
 
 export function useTr(): (vi: string, zh: string) => string {
   const lang = useDeskLang();
-  return (vi, zh) => (lang === "zh" ? zh : vi);
+  return useCallback((vi: string, zh: string) => (lang === "zh" ? zh : vi), [lang]);
 }
 
 export function LangSwitch() {

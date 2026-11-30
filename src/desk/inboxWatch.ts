@@ -23,6 +23,7 @@ type BoardHandlers = {
   onMessage: (message: LiveChatMessage) => void;
   onRead: (event: { task_id: string; message_ids: string[]; read_at: string }) => void;
   onTask: (task: LiveChatTask) => void;
+  onRecall?: (event: { message_id: string; task_id: string; version: number; body: string }) => void;
   onRefresh: () => void;
 };
 
@@ -203,6 +204,11 @@ export function startInboxWatch(scope: "own" | "staff" | "team" = "own"): void {
     onTask: (event) => {
       for (const board of boards) {
         board.onTask(event);
+      }
+    },
+    onRecall: (event) => {
+      for (const board of boards) {
+        board.onRecall?.(event);
       }
     },
   });

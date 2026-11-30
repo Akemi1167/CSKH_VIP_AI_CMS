@@ -1,12 +1,13 @@
 import { CloseOutlined, MinusOutlined, PictureOutlined } from "@ant-design/icons";
-import { Button, Input } from "antd";
+import { Button, Input, Popconfirm } from "antd";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api } from "../api.ts";
 import { imageFromPaste } from "../clipboardImage.ts";
 import { formatStamp } from "../copy.ts";
 import { ChatBody } from "./ChatBody.tsx";
 import { bindInboxBoard, markInboxRead, reportTaskRead, sendStaffReply, staffChatLive } from "./inboxWatch.ts";
-import { applyDockLiveMessage, applyDockLiveTask, applyDockRead, closeDockChat, noteDockFocus, patchDockTask, replaceDockTask, seedDockBubble, setDockDraft, setDockExpanded, useChatDock, type DockMessage, type DockTask } from "./chatDock.ts";
+import { applyDockLiveMessage, applyDockLiveTask, applyDockRead, applyDockRecall, closeDockChat, noteDockFocus, patchDockTask, replaceDockTask, seedDockBubble, setDockDraft, setDockExpanded, useChatDock, type DockMessage, type DockTask } from "./chatDock.ts";
+import { StagedPhoto } from "./stagedPhoto.tsx";
 import { showReadMark } from "../readMark.ts";
 import { useTr } from "./language.tsx";
 
@@ -78,6 +79,7 @@ export function ChatDock(props: {
   const tr = useTr();
   const windows = useChatDock();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<Record<string, { file: File; url: string }>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const pageRef = useRef(props.page);
   const scopeRef = useRef(props.scope);
@@ -113,6 +115,7 @@ export function ChatDock(props: {
         applyDockLiveMessage(event);
       },
       onRead: (event) => applyDockRead(event.task_id, event.message_ids, event.read_at),
+      onRecall: (event) => applyDockRecall(event),
       onTask: (event) => applyDockLiveTask(event),
       onRefresh: () => undefined,
     });
@@ -171,7 +174,44 @@ export function ChatDock(props: {
     }
   }
 
+  function stagePhoto(id: string, file: File) {
+    if (file.size === 0 || file.size > 5 * 1024 * 1024 || !/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) {
+      setErrors((current) => ({ ...current, [id]: tr("Ảnh PNG, JPEG, WEBP hoặc GIF, tối đa 5 MB", "仅支持 PNG、JPEG、WEBP 或 GIF，最大 5 MB") }));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPhotos((current) => {
+      const previous = current[id];
+      if (previous) {
+        URL.revokeObjectURL(previous.url);
+      }
+      return { ...current, [id]: { file, url } };
+    });
+    setErrors((current) => ({ ...current, [id]: "" }));
+  }
+
+  function clearPhoto(id: string) {
+    setPhotos((current) => {
+      const previous = current[id];
+      if (!previous) {
+        return current;
+      }
+      URL.revokeObjectURL(previous.url);
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
+
   async function send(id: string, task: DockTask, draft: string) {
+    if (busyId) {
+      return;
+    }
+    const photo = photos[id];
+    if (photo) {
+      await sendImage(id, task, photo.file, draft);
+      return;
+    }
     const text = draft.trim();
     if (text.length === 0 || busyId) {
       return;
@@ -206,6 +246,22 @@ export function ChatDock(props: {
     }
   }
 
+  async function recall(id: string, task: DockTask, messageId: string) {
+    setBusyId(id);
+    setErrors((current) => ({ ...current, [id]: "" }));
+    try {
+      const saved = await api<{ version: number; body: string }>(`/api/v1/tasks/${id}/messages/${messageId}/recall`, {
+        method: "POST",
+        body: { version: task.version },
+      });
+      applyDockRecall({ message_id: messageId, task_id: id, version: saved.version, body: saved.body });
+    } catch (caught) {
+      fail(id, caught);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function sendImage(id: string, task: DockTask, file: File, caption: string) {
     if (file.size === 0 || file.size > 5 * 1024 * 1024) {
       setErrors((current) => ({ ...current, [id]: tr("Ảnh tối đa 5 MB", "图片不能超过 5 MB") }));
@@ -223,6 +279,7 @@ export function ChatDock(props: {
         body: file,
       });
       setDockDraft(id, "");
+      clearPhoto(id);
       replaceDockTask({
         ...task,
         version: saved.version || task.version,
@@ -302,7 +359,7 @@ export function ChatDock(props: {
                 ))}
               </div>
             ) : null}
-            <DockThread taskId={chat.task.id} messages={chat.task.messages} />
+            <DockThread taskId={chat.task.id} messages={chat.task.messages} canRecall={canHandle} busy={busyId === chat.task.id} onRecall={(messageId) => void recall(chat.task.id, chat.task, messageId)} />
             {errors[chat.task.id] ? <p className="chat-dock__error">{errors[chat.task.id]}</p> : null}
             {canHandle ? (
               <form
@@ -313,19 +370,18 @@ export function ChatDock(props: {
                 }}
                 onPaste={(event) => {
                   const file = imageFromPaste(event.clipboardData);
-                  if (!file) {
+                  if (!file || busyId === chat.task.id) {
                     return;
                   }
                   event.preventDefault();
-                  if (busyId !== chat.task.id) {
-                    void sendImage(chat.task.id, chat.task, file, chat.draft);
-                  }
+                  stagePhoto(chat.task.id, file);
                 }}
               >
+                <StagedPhoto url={photos[chat.task.id]?.url ?? ""} removeLabel={tr("Bỏ ảnh", "移除图片")} onRemove={() => clearPhoto(chat.task.id)} />
                 <Input.TextArea
                   value={chat.draft}
                   rows={2}
-                  placeholder={chat.task.channel === "telegram" ? tr("Nhắn khách trên Telegram hoặc dán ảnh", "通过 Telegram 给客户发消息，或粘贴图片") : tr("Nhắn khách hoặc dán ảnh", "给客户发消息或粘贴图片")}
+                  placeholder={chat.task.channel === "telegram" ? tr("Nhắn hoặc dán ảnh, ấn Enter để gửi", "输入或粘贴图片，按 Enter 发送") : tr("Nhắn hoặc dán ảnh, ấn Enter để gửi", "输入或粘贴图片，按 Enter 发送")}
                   onFocus={() => noteDockFocus(chat.task.id)}
                   onBlur={() => noteDockFocus(null)}
                   onChange={(event) => setDockDraft(chat.task.id, event.target.value)}
@@ -337,7 +393,7 @@ export function ChatDock(props: {
                     void send(chat.task.id, chat.task, chat.draft);
                   }}
                 />
-                <label className="chat-photo-send" title={tr("Gửi ảnh hoặc dán ảnh đã copy", "发送图片或粘贴已复制的图片")} aria-label={tr("Gửi ảnh", "发送图片")}>
+                <label className="chat-photo-send" title={tr("Chọn ảnh, ấn Enter để gửi", "选择图片，按 Enter 发送")} aria-label={tr("Chọn ảnh", "选择图片")}>
                   <PictureOutlined />
                   <input
                     type="file"
@@ -347,12 +403,12 @@ export function ChatDock(props: {
                       const file = event.target.files?.[0];
                       event.currentTarget.value = "";
                       if (file) {
-                        void sendImage(chat.task.id, chat.task, file, chat.draft);
+                        stagePhoto(chat.task.id, file);
                       }
                     }}
                   />
                 </label>
-                <Button type="primary" htmlType="submit" loading={busyId === chat.task.id} disabled={chat.draft.trim().length === 0}>
+                <Button type="primary" htmlType="submit" loading={busyId === chat.task.id} disabled={chat.draft.trim().length === 0 && !photos[chat.task.id]}>
                   {tr("Gửi", "发送")}
                 </Button>
               </form>
@@ -375,7 +431,7 @@ export function ChatDock(props: {
   );
 }
 
-function DockThread(props: { taskId: string; messages: DockMessage[] }) {
+function DockThread(props: { taskId: string; messages: DockMessage[]; canRecall: boolean; busy: boolean; onRecall: (messageId: string) => void }) {
   const tr = useTr();
   const ref = useRef<HTMLDivElement>(null);
   const last = props.messages.at(-1)?.id;
@@ -394,6 +450,13 @@ function DockThread(props: { taskId: string; messages: DockMessage[] }) {
             {kind === "bot" ? <span className="chat-who">Bot</span> : null}
             <ChatBody taskId={props.taskId} message={message} />
             <time>{message.created_at ? formatStamp(message.created_at) : ""}</time>
+            {props.canRecall && kind === "agent" && message.body !== "Tin nhắn đã được thu hồi" ? (
+              <Popconfirm title={tr("Thu hồi tin này?", "撤回这条消息？")} okText={tr("Thu hồi", "撤回")} cancelText={tr("Không", "取消")} onConfirm={() => props.onRecall(message.id)}>
+                <button type="button" className="chat-recall" disabled={props.busy}>
+                  {tr("Thu hồi", "撤回")}
+                </button>
+              </Popconfirm>
+            ) : null}
             {showReadMark(props.messages, index, (item) => item.sender_type === "agent") ? <span className="chat-read">{tr("Đã đọc", "已读")}</span> : null}
           </article>
         );

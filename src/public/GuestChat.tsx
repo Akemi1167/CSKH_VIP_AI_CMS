@@ -3,6 +3,7 @@ import { Button, Input, Select } from "antd";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api, toApiUrl, toWsUrl } from "../api.ts";
 import { imageFromPaste } from "../clipboardImage.ts";
+import { StagedPhoto, useStagedPhoto } from "../desk/stagedPhoto.tsx";
 import { formatStamp } from "../copy.ts";
 import { showReadMark, withRead } from "../readMark.ts";
 import { UiFrame } from "../uiFrame.tsx";
@@ -64,8 +65,10 @@ const COPY = {
     down: "Mất kết nối",
     retry: "Nối lại",
     send: "Gửi",
-    photo: "Gửi ảnh hoặc dán ảnh đã copy",
+    photo: "Dán ảnh rồi ấn Enter để gửi",
     imageError: "Không gửi được ảnh",
+    recalled: "Tin nhắn đã được thu hồi",
+    removePhoto: "Bỏ ảnh",
     closed: "Hội thoại cũ đã đóng. Đây là cuộc chat mới.",
     connectError: "Không nối được chat",
     read: "Đã đọc",
@@ -91,8 +94,10 @@ const COPY = {
     down: "连接已断开",
     retry: "重新连接",
     send: "发送",
-    photo: "发送图片或粘贴已复制的图片",
+    photo: "粘贴图片后按 Enter 发送",
     imageError: "图片发送失败",
+    recalled: "消息已撤回",
+    removePhoto: "移除图片",
     closed: "旧会话已关闭。这是一次新的聊天。",
     connectError: "无法连接聊天",
     read: "已读",
@@ -108,6 +113,7 @@ export function GuestChat() {
   const [checkNote, setCheckNote] = useState<string | null>(null);
   const [messages, setMessages] = useState<Bubble[]>([]);
   const [text, setText] = useState("");
+  const photo = useStagedPhoto();
   const [status, setStatus] = useState<"form" | "connecting" | "live" | "down">(saved.current ? "connecting" : "form");
   const [error, setError] = useState<string | null>(null);
   const [agent, setAgent] = useState<GuestAgent | null>(null);
@@ -259,6 +265,12 @@ export function GuestChat() {
         setAvatarTick(Date.now());
         return;
       }
+      if (frame.type === "recall" && frame.message_id) {
+        const id = frame.message_id;
+        const body = frame.body || "Tin nhắn đã được thu hồi";
+        setMessages((current) => current.map((item) => (item.id === id ? { ...item, body, image_url: undefined } : item)));
+        return;
+      }
       if (frame.type === "message" && frame.message_id && (frame.sender_type === "agent" || frame.sender_type === "bot") && (frame.body || frame.image_url)) {
         const id = frame.message_id;
         const body = frame.body || "";
@@ -301,6 +313,10 @@ export function GuestChat() {
   }
 
   function send() {
+    if (photo.file) {
+      void sendImage(photo.file);
+      return;
+    }
     const body = textRef.current.trim();
     const socket = socketRef.current;
     if (!body || !socket || socket.readyState !== WebSocket.OPEN) {
@@ -348,6 +364,7 @@ export function GuestChat() {
       socket.send(JSON.stringify({ type: "message", source_message_id: id, media_id: saved.media_id, ...(caption ? { body: caption } : {}) }));
       setMessages((current) => [...current, { id, sender: "customer", body: caption, created_at: new Date().toISOString(), image_url: saved.url }]);
       writeText("");
+      photo.clear();
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : COPY[lang].imageError);
     } finally {
@@ -433,10 +450,12 @@ export function GuestChat() {
               ) : null}
               {joined ? <p className="guest-join">{textCopy.joined.replace("{name}", joined)}</p> : null}
               {messages.map((message, index) => {
-                const caption = message.image_url && (message.body === "Khách gửi ảnh." || message.body === "Đã gửi ảnh.") ? "" : message.body;
+                const recalled = message.body === "Tin nhắn đã được thu hồi";
+                const caption = recalled || (message.image_url && (message.body === "Khách gửi ảnh." || message.body === "Đã gửi ảnh.")) ? "" : message.body;
                 return (
                   <article key={message.id} className={message.sender === "customer" ? "chat-bubble chat-bubble--customer" : "chat-bubble chat-bubble--agent"}>
-                    {message.image_url ? <img className="chat-photo" alt="" src={message.image_url} /> : null}
+                    {message.image_url && !recalled ? <img className="chat-photo" alt="" src={message.image_url} /> : null}
+                    {recalled ? <p className="chat-recalled">{textCopy.recalled}</p> : null}
                     {caption ? <p>{caption}</p> : null}
                     <time>{formatStamp(message.created_at)}</time>
                     {showReadMark(messages, index, (item) => item.sender === "customer") ? <span className="chat-read">{textCopy.read}</span> : null}
@@ -467,9 +486,12 @@ export function GuestChat() {
                     return;
                   }
                   event.preventDefault();
-                  void sendImage(file);
+                  if (!photo.stage(file)) {
+                    setError(textCopy.imageError);
+                  }
                 }}
               >
+                <StagedPhoto url={photo.url} removeLabel={textCopy.removePhoto} onRemove={photo.clear} />
                 <label className="chat-photo-send" title={textCopy.photo} aria-label={textCopy.photo}>
                   <PictureOutlined />
                   <input
@@ -480,8 +502,8 @@ export function GuestChat() {
                     onChange={(event) => {
                       const file = event.target.files?.[0];
                       event.target.value = "";
-                      if (file) {
-                        void sendImage(file);
+                      if (file && !photo.stage(file)) {
+                        setError(textCopy.imageError);
                       }
                     }}
                   />
@@ -501,7 +523,7 @@ export function GuestChat() {
                   }}
                   onKeyDown={sendOnEnter}
                 />
-                <Button type="primary" htmlType="submit" disabled={!live || text.trim().length === 0}>
+                <Button type="primary" htmlType="submit" disabled={!live || (text.trim().length === 0 && !photo.file)}>
                   {textCopy.send}
                 </Button>
               </form>

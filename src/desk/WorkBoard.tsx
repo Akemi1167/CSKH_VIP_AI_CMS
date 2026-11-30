@@ -1,5 +1,5 @@
 import { MessageOutlined, PictureOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Alert, Button, Drawer, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Drawer, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, toApiUrl } from "../api.ts";
@@ -8,6 +8,7 @@ import { formatStamp } from "../copy.ts";
 import type { Staff } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { ChatBody } from "./ChatBody.tsx";
+import { StagedPhoto, useStagedPhoto } from "./stagedPhoto.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager } from "./pager.tsx";
 import { openDockChat, rememberDockChat } from "./chatDock.ts";
@@ -184,6 +185,7 @@ export function WorkBoard(props: {
   const [error, setError] = useState<ApiError | null>(null);
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [reply, setReply] = useState("");
+  const photo = useStagedPhoto();
   const replyRef = useRef("");
   const composingRef = useRef(false);
   const lastSentRef = useRef({ body: "", at: 0 });
@@ -503,8 +505,66 @@ export function WorkBoard(props: {
     setReply(value);
   }
 
+  async function recallMessage(messageId: string) {
+    if (!detail || busy) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const taskId = detail.id;
+    try {
+      const saved = await api<{ version: number; body: string }>(`/api/v1/tasks/${taskId}/messages/${messageId}/recall`, {
+        method: "POST",
+        body: { version: detail.version },
+      });
+      setDetail((current) => {
+        if (!current || current.id !== taskId) {
+          return current;
+        }
+        return {
+          ...current,
+          version: saved.version || current.version,
+          messages: current.messages.map((message) => (message.id === messageId ? { ...message, body: saved.body, has_image: false, image_url: undefined } : message)),
+        };
+      });
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "chat", caught instanceof Error ? caught.message : tr("Không thu hồi được tin", "无法撤回消息"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function applyRecall(event: { message_id: string; task_id: string; version: number; body: string }) {
+    setDetail((current) => {
+      if (!current || current.id !== event.task_id) {
+        return current;
+      }
+      const last = current.messages.at(-1)?.id === event.message_id;
+      if (last) {
+        setItems((rows) =>
+          rows.map((row) =>
+            row.id === event.task_id && row.last_message ? { ...row, version: event.version || row.version, last_message: { ...row.last_message, body: event.body } } : row,
+          ),
+        );
+      }
+      return {
+        ...current,
+        version: event.version || current.version,
+        messages: current.messages.map((message) => (message.id === event.message_id ? { ...message, body: event.body, has_image: false, image_url: undefined } : message)),
+      };
+    });
+  }
+
   async function sendReply() {
-    if (!detail) {
+    if (!detail || busy) {
+      return;
+    }
+    if (photo.file) {
+      const file = photo.file;
+      await sendImage(file);
       return;
     }
     const text = replyRef.current.trim();
@@ -544,6 +604,7 @@ export function WorkBoard(props: {
         body: { version, body: text, care_label: "da_lien_he_lai", care_note: note },
       });
       writeReply("");
+      photo.clear();
       await load(status, assigneeId);
       await openTask(taskId, true);
     } catch (caught) {
@@ -578,6 +639,7 @@ export function WorkBoard(props: {
         body: file,
       });
       writeReply("");
+      photo.clear();
       setDetail((current) => {
         if (!current || current.id !== taskId) {
           return current;
@@ -754,6 +816,7 @@ export function WorkBoard(props: {
       onRead: (event) => {
         setDetail((current) => (current && current.id === event.task_id ? { ...current, messages: withRead(current.messages, event.message_ids, event.read_at) } : current));
       },
+      onRecall: (event) => applyRecall(event),
       onTask: () => {
         const view = listRef.current;
         void load(view.status, view.assigneeId).catch(() => undefined);
@@ -961,6 +1024,13 @@ export function WorkBoard(props: {
                         {kind === "bot" ? <span className="chat-who">Bot</span> : null}
                         <ChatBody taskId={detail.id} message={message} />
                         <time>{message.created_at ? formatStamp(message.created_at) : ""}</time>
+                        {canHandle && open && mine && message.body !== "Tin nhắn đã được thu hồi" ? (
+                          <Popconfirm title={tr("Thu hồi tin này?", "撤回这条消息？")} okText={tr("Thu hồi", "撤回")} cancelText={tr("Không", "取消")} onConfirm={() => void recallMessage(message.id)}>
+                            <button type="button" className="chat-recall" disabled={busy}>
+                              {tr("Thu hồi", "撤回")}
+                            </button>
+                          </Popconfirm>
+                        ) : null}
                         {showReadMark(detail.messages, index, (item) => item.sender_type === "agent") && mine ? <span className="chat-read">{tr("Đã đọc", "已读")}</span> : null}
                       </article>
                     );
@@ -974,19 +1044,20 @@ export function WorkBoard(props: {
                     onFinish={() => void sendReply()}
                     onPaste={(event) => {
                       const file = imageFromPaste(event.clipboardData);
-                      if (!file) {
+                      if (!file || busy) {
                         return;
                       }
                       event.preventDefault();
-                      if (!busy) {
-                        void sendImage(file);
+                      if (!photo.stage(file)) {
+                        setError(new ApiError(400, "validation_error", tr("Ảnh PNG, JPEG, WEBP hoặc GIF, tối đa 5 MB", "仅支持 PNG、JPEG、WEBP 或 GIF，最大 5 MB"), ""));
                       }
                     }}
                   >
+                    <StagedPhoto url={photo.url} removeLabel={tr("Bỏ ảnh", "移除图片")} onRemove={photo.clear} />
                     <Input.TextArea
                       value={reply}
                       autoSize={{ minRows: 1, maxRows: 4 }}
-                      placeholder={detail.channel === "telegram" ? tr("Nhắn khách trên Telegram hoặc dán ảnh", "通过 Telegram 给客户发消息，或粘贴图片") : tr("Nhắn khách hoặc dán ảnh", "给客户发消息或粘贴图片")}
+                      placeholder={tr("Nhắn hoặc dán ảnh, ấn Enter để gửi", "输入或粘贴图片，按 Enter 发送")}
                       onChange={(event) => writeReply(event.target.value)}
                       onCompositionStart={() => {
                         composingRef.current = true;
@@ -1006,7 +1077,7 @@ export function WorkBoard(props: {
                         void sendReply();
                       }}
                     />
-                    <label className="chat-photo-send" title={tr("Gửi ảnh hoặc dán ảnh đã copy", "发送图片或粘贴已复制的图片")} aria-label={tr("Gửi ảnh", "发送图片")}>
+                    <label className="chat-photo-send" title={tr("Chọn ảnh, ấn Enter để gửi", "选择图片，按 Enter 发送")} aria-label={tr("Chọn ảnh", "选择图片")}>
                       <PictureOutlined />
                       <input
                         type="file"
@@ -1015,13 +1086,13 @@ export function WorkBoard(props: {
                         onChange={(event) => {
                           const file = event.target.files?.[0];
                           event.currentTarget.value = "";
-                          if (file) {
-                            void sendImage(file);
+                          if (file && !photo.stage(file)) {
+                            setError(new ApiError(400, "validation_error", tr("Ảnh PNG, JPEG, WEBP hoặc GIF, tối đa 5 MB", "仅支持 PNG、JPEG、WEBP 或 GIF，最大 5 MB"), ""));
                           }
                         }}
                       />
                     </label>
-                    <Button type="primary" htmlType="submit" loading={busy} disabled={reply.trim().length === 0}>
+                    <Button type="primary" htmlType="submit" loading={busy} disabled={reply.trim().length === 0 && !photo.file}>
                       {tr("Gửi", "发送")}
                     </Button>
                   </Form>
@@ -1069,6 +1140,13 @@ export function WorkBoard(props: {
                 <div key={message.id} className={message.sender_type === "customer" ? "task-line" : "task-line task-line--agent"}>
                   <span>{message.sender_type === "customer" ? tr("Khách", "客户") : message.sender_type === "bot" ? "Bot" : oversight ? detail.assignee_name || tr("Nhân viên", "员工") : tr("Bạn", "我")}</span>
                   <ChatBody taskId={detail.id} message={message} />
+                  {canHandle && open && message.sender_type === "agent" && message.body !== "Tin nhắn đã được thu hồi" ? (
+                    <Popconfirm title={tr("Thu hồi tin này?", "撤回这条消息？")} okText={tr("Thu hồi", "撤回")} cancelText={tr("Không", "取消")} onConfirm={() => void recallMessage(message.id)}>
+                      <button type="button" className="chat-recall" disabled={busy}>
+                        {tr("Thu hồi", "撤回")}
+                      </button>
+                    </Popconfirm>
+                  ) : null}
                 </div>
               ))}
             </div>

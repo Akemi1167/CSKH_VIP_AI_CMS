@@ -164,6 +164,26 @@ export function replaceDockTask(task: DockTask): void {
   );
 }
 
+export function applyDockRecall(event: { message_id: string; task_id: string; version: number; body: string }): void {
+  const index = snapshot.findIndex((window) => window.task.id === event.task_id);
+  const window = index < 0 ? undefined : snapshot[index];
+  if (!window) {
+    return;
+  }
+  const next = snapshot.slice();
+  next[index] = {
+    ...window,
+    task: {
+      ...window.task,
+      version: event.version || window.task.version,
+      messages: window.task.messages.map((message) =>
+        message.id === event.message_id ? { ...message, body: event.body, has_image: false, image_url: undefined } : message,
+      ),
+    },
+  };
+  commit(next);
+}
+
 export function applyDockLiveMessage(event: LiveChatMessage): void {
   const index = snapshot.findIndex((window) => window.task.id === event.task_id);
   if (index < 0) {
