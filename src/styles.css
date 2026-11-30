@@ -641,14 +641,21 @@ a {
   overflow-wrap: anywhere;
 }
 
+.chat-photo-frame {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 6px;
+}
+
 .chat-photo {
   display: block;
   max-width: 100%;
   max-height: 240px;
-  margin-bottom: 6px;
   border-radius: 10px;
   object-fit: contain;
   background: var(--c-sunken);
+  cursor: zoom-in;
 }
 
 .chat-bubble time {

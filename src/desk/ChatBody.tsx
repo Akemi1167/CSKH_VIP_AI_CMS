@@ -1,3 +1,4 @@
+import { Image } from "antd";
 import { toApiUrl } from "../api.ts";
 import { useTr } from "./language.tsx";
 
@@ -8,7 +9,12 @@ export function ChatBody(props: { taskId: string; message: { id: string; body: s
   return (
     <>
       {image ? (
-        <img className="chat-photo" alt={tr("Ảnh khách gửi", "客户发送的图片")} src={image} />
+        <Image
+          classNames={{ root: "chat-photo-frame", image: "chat-photo" }}
+          alt={tr("Ảnh khách gửi", "客户发送的图片")}
+          src={image}
+          preview={{ mask: tr("Phóng to", "放大") }}
+        />
       ) : null}
       {caption ? <p>{caption}</p> : null}
     </>
