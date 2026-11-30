@@ -1397,6 +1397,19 @@ a {
   gap: 28px;
 }
 
+.home-settings {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 800px) {
+  .home-settings {
+    grid-template-columns: 1fr;
+  }
+}
+
 .home-editor > section > header {
   display: flex;
   align-items: center;

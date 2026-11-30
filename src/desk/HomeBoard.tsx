@@ -1,4 +1,4 @@
-import { Button, Input, Select, Typography } from "antd";
+import { Button, Input, InputNumber, Select, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { ErrorAlert } from "../ui.tsx";
@@ -25,6 +25,8 @@ type Banner = {
 type HomePage = {
   menu: MenuItem[];
   banners: Banner[];
+  banner_interval_seconds?: number;
+  notice?: string;
 };
 
 const EMPTY_BANNER: Banner = { eyebrow: "", title: "", body: "", action_label: "", link_type: "page", href: "", image_id: null, image_key: null, image_url: null };
@@ -33,12 +35,14 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
   const tr = useTr();
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [banners, setBanners] = useState<Banner[]>([]);
+  const [intervalSeconds, setIntervalSeconds] = useState(5);
+  const [ticker, setTicker] = useState("");
   const [baseline, setBaseline] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const draft = JSON.stringify({ menu, banners });
+  const draft = JSON.stringify({ menu, banners, intervalSeconds, ticker });
   const dirty = draft !== baseline;
 
   const failAuth = useCallback(
@@ -74,9 +78,13 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
       image_key: null,
       image_url: item.image_url,
     }));
+    const nextInterval = page.banner_interval_seconds ?? 5;
+    const nextTicker = page.notice ?? "";
     setMenu(nextMenu);
     setBanners(nextBanners);
-    setBaseline(JSON.stringify({ menu: nextMenu, banners: nextBanners }));
+    setIntervalSeconds(nextInterval);
+    setTicker(nextTicker);
+    setBaseline(JSON.stringify({ menu: nextMenu, banners: nextBanners, intervalSeconds: nextInterval, ticker: nextTicker }));
     setError(null);
   }, []);
 
@@ -147,6 +155,8 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
             image_id: item.image_key ? null : item.image_id,
             image_key: item.image_key,
           })),
+          banner_interval_seconds: intervalSeconds,
+          notice: ticker.trim(),
         },
       });
       apply(page);
@@ -168,7 +178,7 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
           <Typography.Title level={3} className="page-header__title">
             {tr("Trang chủ", "首页")}
           </Typography.Title>
-          <Typography.Text type="secondary">{tr("Menu và banner khuyến mãi hiện trên trang chủ chat. Thứ tự trong danh sách là thứ tự hiển thị.", "显示在聊天首页的菜单和促销横幅。列表中的顺序就是显示顺序。")}</Typography.Text>
+          <Typography.Text type="secondary">{tr("Menu, banner và dải thông báo hiện trên trang chủ chat. Thứ tự trong danh sách là thứ tự hiển thị.", "显示在聊天首页的菜单、横幅和滚动通知。列表中的顺序就是显示顺序。")}</Typography.Text>
         </div>
         {props.canWrite ? (
           <Button type="primary" loading={saving} disabled={!dirty || loading} onClick={() => void save()}>
@@ -222,6 +232,44 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
               ) : null}
             </article>
           ))}
+        </section>
+        <section>
+          <header>
+            <Typography.Title level={5}>{tr("Hiển thị", "显示")}</Typography.Title>
+          </header>
+          <div className="home-settings">
+            <div className="home-field">
+              <span>{tr("Tốc độ chuyển banner", "横幅切换速度")}</span>
+              <InputNumber
+                min={2}
+                max={30}
+                precision={0}
+                value={intervalSeconds}
+                addonAfter={tr("giây", "秒")}
+                disabled={!props.canWrite || loading}
+                onChange={(value) => {
+                  setNotice(null);
+                  setIntervalSeconds(typeof value === "number" ? Math.min(30, Math.max(2, Math.round(value))) : 5);
+                }}
+              />
+              <p className="page-note">{tr("Mỗi banner đứng yên từng này giây rồi chuyển sang banner kế.", "每张横幅停留这么多秒后切换到下一张。")}</p>
+            </div>
+            <div className="home-field">
+              <span>{tr("Thông báo chạy", "滚动通知")}</span>
+              <Input.TextArea
+                value={ticker}
+                maxLength={300}
+                rows={2}
+                placeholder={tr("Ví dụ: Bảo trì từ 1 giờ đến 3 giờ sáng.", "例如：凌晨 1 点至 3 点维护。")}
+                disabled={!props.canWrite || loading}
+                onChange={(event) => {
+                  setNotice(null);
+                  setTicker(event.target.value);
+                }}
+              />
+              <p className="page-note">{tr("Chữ chạy ngang trên trang chủ. Để trống thì không hiện.", "首页横向滚动的文字。留空则不显示。")}</p>
+            </div>
+          </div>
         </section>
         <section>
           <header>

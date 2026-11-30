@@ -21,17 +21,25 @@ type Item = {
 
 type Report = {
   day: string;
+  from?: string;
+  to?: string;
   counts: Record<Group, number>;
   items: Item[];
   truncated: boolean;
   total?: number;
 };
 
+type DraftResult = {
+  tasks: Array<{ name: string; listed: number }>;
+  skipped: number;
+  limited: number;
+};
+
 const GROUPS: Group[] = ["approached", "pending", "no_answer", "bad_number"];
 
 export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
-  const [day, setDay] = useState<Dayjs>(dayjs());
+  const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs(), dayjs()]);
   const [group, setGroup] = useState<Group>("approached");
   const [report, setReport] = useState<Report | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -66,20 +74,30 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
 
   const [page, setPage] = useState(1);
   const load = useCallback(
-    async (nextDay: Dayjs, nextGroup: Group, nextPage: number) => {
-      const result = await api<Report & { total?: number }>(`/api/v1/admin/reports/outreach?day=${nextDay.format("YYYY-MM-DD")}&group=${nextGroup}&page=${nextPage}`);
+    async (nextFrom: Dayjs, nextTo: Dayjs, nextGroup: Group, nextPage: number) => {
+      if (nextTo.startOf("day").diff(nextFrom.startOf("day"), "day") > 30) {
+        setReport(null);
+        throw new ApiError(400, "validation_error", tr("Khoảng thời gian tối đa 31 ngày.", "时间范围最多 31 天。"), "");
+      }
+      const params = new URLSearchParams({
+        from: nextFrom.format("YYYY-MM-DD"),
+        to: nextTo.format("YYYY-MM-DD"),
+        group: nextGroup,
+        page: String(nextPage),
+      });
+      const result = await api<Report>(`/api/v1/admin/reports/outreach?${params.toString()}`);
       setReport(result);
       setError(null);
       return result;
     },
-    [],
+    [tr],
   );
 
   useEffect(() => {
     let ignore = false;
     setLoading(true);
     setPicked([]);
-    load(day, group, page)
+    load(range[0], range[1], group, page)
       .catch((caught: unknown) => {
         if (ignore) {
           return;
@@ -97,7 +115,34 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
     return () => {
       ignore = true;
     };
-  }, [day, failAuth, group, load, page]);
+  }, [failAuth, group, load, page, range]);
+
+  function spanFields(): { from: string; to: string; group: Group; customer_ids: string[] } {
+    return {
+      from: range[0].format("YYYY-MM-DD"),
+      to: range[1].format("YYYY-MM-DD"),
+      group,
+      customer_ids: picked,
+    };
+  }
+
+  function draftNote(result: DraftResult, kind: "call" | "sms"): string {
+    const listed = result.tasks.reduce((sum, task) => sum + task.listed, 0);
+    const limitedVi = result.limited > 0 ? " Chỉ lấy 500 hội viên đầu." : "";
+    const limitedZh = result.limited > 0 ? " 只取前 500 名会员。" : "";
+    const skipVi = result.skipped > 0 ? ` Bỏ qua ${result.skipped} hội viên không đủ điều kiện.` : "";
+    const skipZh = result.skipped > 0 ? ` 已跳过 ${result.skipped} 名不符合条件的会员。` : "";
+    if (kind === "sms") {
+      return tr(
+        `Đã tạo ${result.tasks.length} chiến dịch SMS nháp, ${listed} số. Mở Chiến dịch để gửi.${limitedVi}${skipVi}`,
+        `已创建 ${result.tasks.length} 个短信草稿，${listed} 个号码。请到活动里发送。${limitedZh}${skipZh}`,
+      );
+    }
+    return tr(
+      `Đã tạo ${result.tasks.length} task gọi nháp, ${listed} số. Mở Task gọi nhóm để chạy.${limitedVi}${skipVi}`,
+      `已创建 ${result.tasks.length} 个回呼草稿，${listed} 个号码。请到群呼任务里启动。${limitedZh}${skipZh}`,
+    );
+  }
 
   async function recall() {
     const agent = agentId.trim();
@@ -113,22 +158,42 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
     setBusy(true);
     setNote(null);
     try {
-      const result = await api<{ tasks: Array<{ name: string; listed: number }> }>("/api/v1/admin/reports/outreach/recall", {
+      const result = await api<DraftResult>("/api/v1/admin/reports/outreach/recall", {
         method: "POST",
         body: {
-          day: day.format("YYYY-MM-DD"),
-          customer_ids: picked,
+          ...spanFields(),
           agent_id: agent,
           ...(dimension ? { dimension_id: dimension } : {}),
         },
       });
-      const listed = result.tasks.reduce((sum, task) => sum + task.listed, 0);
-      setNote(tr(`Đã tạo ${result.tasks.length} task nháp, ${listed} số. Mở Task gọi nhóm để chạy.`, `已创建 ${result.tasks.length} 个草稿任务，${listed} 个号码。请到群呼任务里启动。`));
+      setNote(draftNote(result, "call"));
       setError(null);
       setPicked([]);
-      await load(day, group, page);
+      await load(range[0], range[1], group, page);
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tạo được task gọi lại", "无法创建回呼任务"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendSms() {
+    setBusy(true);
+    setNote(null);
+    try {
+      const result = await api<DraftResult>("/api/v1/admin/reports/outreach/sms", {
+        method: "POST",
+        body: spanFields(),
+      });
+      setNote(draftNote(result, "sms"));
+      setError(null);
+      setPicked([]);
+      await load(range[0], range[1], group, page);
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tạo được chiến dịch SMS", "无法创建短信活动"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
@@ -147,12 +212,12 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
     try {
       const result = await api<{ marked: number }>("/api/v1/admin/reports/outreach/bad-numbers", {
         method: "POST",
-        body: { day: day.format("YYYY-MM-DD"), customer_ids: picked },
+        body: { from: range[0].format("YYYY-MM-DD"), to: range[1].format("YYYY-MM-DD"), customer_ids: picked },
       });
       setNote(tr(`Đã loại ${result.marked} số khỏi các lần gọi sau.`, `已将 ${result.marked} 个号码排除在后续呼叫之外。`));
       setError(null);
       setPicked([]);
-      await load(day, group, page);
+      await load(range[0], range[1], group, page);
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không loại được số", "无法排除号码"), "");
       if (!failAuth(problem)) {
@@ -180,15 +245,26 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
           </Typography.Title>
           <Typography.Text type="secondary">
             {tr(
-              "Đã tiếp cận là đã có tin nhân viên chat với khách. Chưa tiếp cận là đã nối máy và đã gửi tin nhưng chưa chat. Số không nghe máy đưa vào task gọi lại. Số sai sẽ không bị gọi nữa.",
-              "已接触表示客服已与客户聊天。未接触表示已接通并已发短信，但还没有聊天。未接听号码可建回呼任务。错号不再呼叫。",
+              "Chọn một ngày hoặc một khoảng, tối đa 31 ngày. Danh sách đang lọc có thể gọi lại hoặc gửi SMS. Số sai không được gọi hay nhắn.",
+              "可选一天或一段日期，最多 31 天。当前筛选名单可回呼或发短信。错号不能呼叫或发信。",
             )}
           </Typography.Text>
         </div>
       </div>
       <div className="filter-bar">
         <div className="filter-bar__fields">
-          <DatePicker value={day} allowClear={false} onChange={(value) => { if (value) { setPage(1); setDay(value); } }} />
+          <DatePicker.RangePicker
+            value={range}
+            allowClear={false}
+            onChange={(value) => {
+              const nextFrom = value?.[0];
+              const nextTo = value?.[1];
+              if (nextFrom && nextTo) {
+                setPage(1);
+                setRange([nextFrom, nextTo]);
+              }
+            }}
+          />
           {GROUPS.map((item) => (
             <Button key={item} type={group === item ? "primary" : "default"} disabled={busy} onClick={() => { setPage(1); setGroup(item); }}>
               {labels[item]} · {report?.counts[item] ?? 0}
@@ -196,10 +272,10 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
           ))}
         </div>
       </div>
-      {props.canCreate && (group === "no_answer" || group === "bad_number") ? (
+      {props.canCreate ? (
         <Form className="filter-bar" layout="inline">
           <div className="filter-bar__fields">
-            {group === "no_answer" ? (
+            {group === "bad_number" ? null : (
               <>
                 <Form.Item label={tr("Mã agent Laaffic", "Laaffic 坐席编号")} style={{ marginBottom: 0 }}>
                   <Input value={agentId} inputMode="numeric" onChange={(event) => setAgentId(event.target.value)} />
@@ -207,27 +283,32 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
                 <Form.Item label={tr("Mã chiều", "维度编号")} style={{ marginBottom: 0 }}>
                   <Input value={dimensionId} inputMode="numeric" onChange={(event) => setDimensionId(event.target.value)} />
                 </Form.Item>
-                <Button type="primary" disabled={busy || (report?.counts.no_answer ?? 0) === 0} onClick={() => void recall()}>
-                  {tr(picked.length > 0 ? "Gọi lại số đã chọn" : "Gọi lại tất cả số không nghe", picked.length > 0 ? "回呼所选号码" : "回呼全部未接听")}
+                <Button type="primary" disabled={busy || (report?.counts[group] ?? 0) === 0} onClick={() => void recall()}>
+                  {tr(picked.length > 0 ? "Gọi lại số đã chọn" : "Gọi lại danh sách đã lọc", picked.length > 0 ? "回呼所选号码" : "回呼当前筛选名单")}
+                </Button>
+                <Button disabled={busy || (report?.counts[group] ?? 0) === 0} onClick={() => void sendSms()}>
+                  {tr(picked.length > 0 ? "Gửi SMS số đã chọn" : "Gửi SMS danh sách đã lọc", picked.length > 0 ? "给所选号码发短信" : "给当前筛选名单发短信")}
                 </Button>
               </>
+            )}
+            {group === "no_answer" || group === "bad_number" ? (
+              <Button disabled={busy || picked.length === 0} onClick={() => void exclude()}>
+                {tr("Loại số sai, không gọi lại", "排除错号，不再呼叫")}
+              </Button>
             ) : null}
-            <Button disabled={busy || picked.length === 0} onClick={() => void exclude()}>
-              {tr("Loại số sai, không gọi lại", "排除错号，不再呼叫")}
-            </Button>
           </div>
         </Form>
       ) : null}
       {note ? <Typography.Paragraph>{note}</Typography.Paragraph> : null}
       {error ? <ErrorAlert error={error} /> : null}
-      {report?.truncated ? <Typography.Paragraph type="secondary">{tr("Danh sách trong ngày quá dài, chỉ thống kê 2000 hội viên đầu.", "当天名单过长，只统计前 2000 名会员。")}</Typography.Paragraph> : null}
+      {report?.truncated ? <Typography.Paragraph type="secondary">{tr("Danh sách trong khoảng này quá dài, chỉ thống kê 2000 hội viên đầu.", "该时间范围内名单过长，只统计前 2000 名会员。")}</Typography.Paragraph> : null}
       <Table
         rowKey="customer_id"
         size="middle"
         loading={loading}
         columns={columns}
         dataSource={report?.items ?? []}
-        rowSelection={group === "no_answer" || group === "bad_number" ? { selectedRowKeys: picked, onChange: (keys) => setPicked(keys.map(String)) } : undefined}
+        rowSelection={props.canCreate ? { selectedRowKeys: picked, onChange: (keys) => setPicked(keys.map(String)) } : undefined}
         pagination={false}
         locale={{ emptyText: tr("Không có hội viên trong nhóm này.", "该分组没有会员。") }}
       />
