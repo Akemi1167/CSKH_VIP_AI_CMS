@@ -302,8 +302,8 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
       </Typography.Title>
       <p className="page-note" style={{ marginTop: 0 }}>
         {tr(
-          "Nhập file giống danh sách gọi. Nội dung lấy từ mẫu tin của từng đài, giống phần cấu hình phía dưới. Có trong danh sách thì gửi, không cần đồng ý SMS. Đài chưa có mẫu, kho data, đang chặn hoặc đã nhận tin trong 7 ngày sẽ hiện thất bại. Số được che.",
-          "导入与群呼相同的名单。内容取自各站点短信模板，与下方配置相同。名单中的人会收到短信，无需同意。站点没有模板、在数据集中库、已屏蔽或 7 天内已收过短信的人会显示失败。号码已掩码。",
+          "Nhập file giống danh sách gọi. Nội dung lấy từ mẫu tin của từng đài, giống phần cấu hình phía dưới. Có trong danh sách thì gửi, không cần đồng ý SMS. Đài chưa có mẫu, kho data hoặc đang chặn sẽ hiện thất bại. Số được che.",
+          "导入与群呼相同的名单。内容取自各站点短信模板，与下方配置相同。名单中的人会收到短信，无需同意。站点没有模板、在数据集中库或已屏蔽的人会显示失败。号码已掩码。",
         )}
       </p>
       <ErrorAlert error={error} />
