@@ -901,7 +901,7 @@ export function WorkBoard(props: {
           <Input
             allowClear
             value={draft}
-            placeholder={tr("Tìm mã chat, IP, đài, tin", "搜索会话号、IP、站点、消息")}
+            placeholder={tr("Tìm tên, tài khoản, số đã che, tin cuối", "搜索姓名、账号、掩码号码、最后一条")}
             style={{ width: 240 }}
             onChange={(event) => setDraft(event.target.value)}
           />
