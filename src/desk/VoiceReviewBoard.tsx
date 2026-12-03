@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { toastOk } from "../toast.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager } from "./pager.tsx";
 
@@ -139,6 +140,7 @@ export function VoiceReviewBoard(props: { onUnauthorized: () => void; onMfaSetup
       });
       setSelected(null);
       await load();
+      toastOk(tr("Đã lưu điểm.", "已保存分数。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không lưu được điểm", "无法保存分数"), "");
       if (!failAuth(problem)) {
@@ -162,6 +164,7 @@ export function VoiceReviewBoard(props: { onUnauthorized: () => void; onMfaSetup
       });
       setMessage(null);
       await load();
+      toastOk(tr("Đã lưu điểm.", "已保存分数。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không lưu được điểm", "无法保存分数"), "");
       if (!failAuth(problem)) {

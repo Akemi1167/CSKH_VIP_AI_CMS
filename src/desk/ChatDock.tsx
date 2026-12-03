@@ -10,6 +10,7 @@ import { applyDockLiveMessage, applyDockLiveTask, applyDockRead, applyDockRecall
 import { StagedPhoto } from "./stagedPhoto.tsx";
 import { showReadMark } from "../readMark.ts";
 import { useTr } from "./language.tsx";
+import { toastFail, toastOk } from "../toast.tsx";
 
 const OPEN_STATUS = new Set(["ASSIGNED", "IN_PROGRESS", "WAITING_CUSTOMER"]);
 
@@ -78,9 +79,9 @@ export function ChatDock(props: {
 }) {
   const tr = useTr();
   const windows = useChatDock();
+  const [promo, setPromo] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Record<string, { file: File; url: string }>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const pageRef = useRef(props.page);
   const scopeRef = useRef(props.scope);
   const caretRef = useRef<{ el: HTMLTextAreaElement; start: number; end: number } | null>(null);
@@ -125,7 +126,7 @@ export function ChatDock(props: {
     return null;
   }
 
-  function fail(id: string, caught: unknown) {
+  function fail(_id: string, caught: unknown) {
     const problem = caught instanceof ApiError ? caught : new ApiError(0, "chat", caught instanceof Error ? caught.message : tr("Không gửi được", "无法发送"), "");
     if (problem.status === 401) {
       props.onUnauthorized();
@@ -135,16 +136,16 @@ export function ChatDock(props: {
       props.onMfaSetup();
       return;
     }
-    setErrors((current) => ({ ...current, [id]: problem.message }));
+    toastFail(problem.message);
   }
 
   async function setStatus(id: string, version: number, status: string) {
     setBusyId(id);
-    setErrors((current) => ({ ...current, [id]: "" }));
     try {
       const saved = await api<{ id: string; status: string; version: number }>(`/api/v1/tasks/${id}`, { method: "PATCH", body: { version, status } });
       patchDockTask(id, { status: saved.status, version: saved.version });
       await refresh(id);
+      toastOk(tr(`Đã chuyển sang ${statusText(saved.status, tr)}.`, `已改为${statusText(saved.status, tr)}。`));
     } catch (caught) {
       fail(id, caught);
     } finally {
@@ -154,10 +155,10 @@ export function ChatDock(props: {
 
   async function reopen(id: string, version: number) {
     setBusyId(id);
-    setErrors((current) => ({ ...current, [id]: "" }));
     try {
       await api(`/api/v1/tasks/${id}/reopen`, { method: "POST", body: { version } });
       await refresh(id);
+      toastOk(tr("Đã mở lại hội thoại.", "已重新打开会话。"));
     } catch (caught) {
       fail(id, caught);
     } finally {
@@ -176,7 +177,7 @@ export function ChatDock(props: {
 
   function stagePhoto(id: string, file: File) {
     if (file.size === 0 || file.size > 5 * 1024 * 1024 || !/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) {
-      setErrors((current) => ({ ...current, [id]: tr("Ảnh PNG, JPEG, WEBP hoặc GIF, tối đa 5 MB", "仅支持 PNG、JPEG、WEBP 或 GIF，最大 5 MB") }));
+      toastFail(tr("Ảnh PNG, JPEG, WEBP hoặc GIF, tối đa 5 MB", "仅支持 PNG、JPEG、WEBP 或 GIF，最大 5 MB"));
       return;
     }
     const url = URL.createObjectURL(file);
@@ -187,7 +188,6 @@ export function ChatDock(props: {
       }
       return { ...current, [id]: { file, url } };
     });
-    setErrors((current) => ({ ...current, [id]: "" }));
   }
 
   function clearPhoto(id: string) {
@@ -201,6 +201,26 @@ export function ChatDock(props: {
       delete next[id];
       return next;
     });
+  }
+
+  async function markPromotion(task: DockTask) {
+    const customerId = task.member?.id;
+    if (!customerId || busyId) {
+      return;
+    }
+    setBusyId(task.id);
+    try {
+      await api(`/api/v1/vip-customers/${customerId}/care-labels`, {
+        method: "POST",
+        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi" },
+      });
+      setPromo((current) => ({ ...current, [customerId]: true }));
+      toastOk(tr("Đã ghi nhận khuyến mãi.", "已记录已领优惠。"));
+    } catch (caught) {
+      fail(task.id, caught);
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function send(id: string, task: DockTask, draft: string) {
@@ -217,7 +237,6 @@ export function ChatDock(props: {
       return;
     }
     setBusyId(id);
-    setErrors((current) => ({ ...current, [id]: "" }));
     const note = text.slice(0, 200);
     try {
       if (staffChatLive()) {
@@ -248,13 +267,13 @@ export function ChatDock(props: {
 
   async function recall(id: string, task: DockTask, messageId: string) {
     setBusyId(id);
-    setErrors((current) => ({ ...current, [id]: "" }));
     try {
       const saved = await api<{ version: number; body: string }>(`/api/v1/tasks/${id}/messages/${messageId}/recall`, {
         method: "POST",
         body: { version: task.version },
       });
       applyDockRecall({ message_id: messageId, task_id: id, version: saved.version, body: saved.body });
+      toastOk(tr("Đã thu hồi tin.", "已撤回消息。"));
     } catch (caught) {
       fail(id, caught);
     } finally {
@@ -264,11 +283,10 @@ export function ChatDock(props: {
 
   async function sendImage(id: string, task: DockTask, file: File, caption: string) {
     if (file.size === 0 || file.size > 5 * 1024 * 1024) {
-      setErrors((current) => ({ ...current, [id]: tr("Ảnh tối đa 5 MB", "图片不能超过 5 MB") }));
+      toastFail(tr("Ảnh tối đa 5 MB", "图片不能超过 5 MB"));
       return;
     }
     setBusyId(id);
-    setErrors((current) => ({ ...current, [id]: "" }));
     const params = new URLSearchParams({ version: String(task.version) });
     if (caption.trim()) {
       params.set("caption", caption.trim());
@@ -350,8 +368,20 @@ export function ChatDock(props: {
                 </button>
               </div>
             </header>
-            {canHandle && nextStatuses.length > 0 ? (
+            {canHandle && (nextStatuses.length > 0 || chat.task.member?.id) ? (
               <div className="chat-dock__actions">
+                {chat.task.member?.id ? (
+                  <Popconfirm
+                    title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
+                    okText={tr("Ghi nhận", "记录")}
+                    cancelText={tr("Không", "取消")}
+                    onConfirm={() => void markPromotion(chat.task)}
+                  >
+                    <Button size="small" disabled={busyId === chat.task.id || promo[chat.task.member.id]}>
+                      {promo[chat.task.member.id] ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
+                    </Button>
+                  </Popconfirm>
+                ) : null}
                 {nextStatuses.map((status) => (
                   <Button key={status} size="small" disabled={busyId === chat.task.id} onClick={() => void setStatus(chat.task.id, chat.task.version, status)}>
                     {statusText(status, tr)}
@@ -360,7 +390,6 @@ export function ChatDock(props: {
               </div>
             ) : null}
             <DockThread taskId={chat.task.id} messages={chat.task.messages} canRecall={canHandle} busy={busyId === chat.task.id} onRecall={(messageId) => void recall(chat.task.id, chat.task, messageId)} />
-            {errors[chat.task.id] ? <p className="chat-dock__error">{errors[chat.task.id]}</p> : null}
             {canHandle ? (
               <form
                 className="chat-dock__compose"

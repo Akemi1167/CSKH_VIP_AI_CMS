@@ -7,6 +7,7 @@ import { imageFromPaste } from "../clipboardImage.ts";
 import { formatStamp } from "../copy.ts";
 import type { Staff } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash, toastOk } from "../toast.tsx";
 import { ChatBody } from "./ChatBody.tsx";
 import { StagedPhoto, useStagedPhoto } from "./stagedPhoto.tsx";
 import { useTr } from "./language.tsx";
@@ -32,7 +33,7 @@ type TaskRow = {
   hold?: boolean;
   first_response: { state: string; due_at: string | null };
   last_message: { body: string; sender_type: string; created_at: string | null } | null;
-  member?: { site: string | null } | null;
+  member?: { id?: string | null; site: string | null } | null;
   client_ip?: string | null;
   client_country?: string | null;
 };
@@ -190,6 +191,7 @@ export function WorkBoard(props: {
   const composingRef = useRef(false);
   const lastSentRef = useRef({ body: "", at: 0 });
   const [careNote, setCareNote] = useState("");
+  const [promoFor, setPromoFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -422,8 +424,29 @@ export function WorkBoard(props: {
       });
       await load(status, assigneeId);
       await openTask(detail.id, true, true);
+      toastOk(tr(`Đã chuyển sang ${statusText(next, tr)}.`, `已改为${statusText(next, tr)}。`));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không đổi được trạng thái", "无法更改状态"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markPromotion(customerId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/v1/vip-customers/${customerId}/care-labels`, {
+        method: "POST",
+        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi" },
+      });
+      setPromoFor(customerId);
+      toastOk(tr("Đã ghi nhận khuyến mãi.", "已记录已领优惠。"));
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không ghi được đã nhận khuyến mãi", "无法记录已领优惠"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
@@ -446,6 +469,7 @@ export function WorkBoard(props: {
       }
       await load(nextFilter, assigneeId);
       await openTask(detail.id);
+      toastOk(tr("Đã mở lại hội thoại.", "已重新打开会话。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không mở lại được hội thoại", "无法重新打开会话"), "");
       if (!failAuth(problem)) {
@@ -527,6 +551,7 @@ export function WorkBoard(props: {
           messages: current.messages.map((message) => (message.id === messageId ? { ...message, body: saved.body, has_image: false, image_url: undefined } : message)),
         };
       });
+      toastOk(tr("Đã thu hồi tin.", "已撤回消息。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "chat", caught instanceof Error ? caught.message : tr("Không thu hồi được tin", "无法撤回消息"), "");
       if (!failAuth(problem)) {
@@ -719,6 +744,9 @@ export function WorkBoard(props: {
       setWarning(notes.length > 0 ? notes.join(" ") : null);
       setDetail(null);
       await load(status, assigneeId);
+      if (notes.length === 0) {
+        toastOk(tr("Đã thu hội thoại về.", "已收回会话。"));
+      }
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không thu được task", "无法收回任务"), "");
       if (!failAuth(problem)) {
@@ -752,6 +780,9 @@ export function WorkBoard(props: {
       setTransferOpen(false);
       setDetail(null);
       await load(status, assigneeId);
+      if (notes.length === 0) {
+        toastOk(tr("Đã chuyển hội thoại.", "已转交会话。"));
+      }
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không chuyển được task", "无法转交任务"), "");
       if (!failAuth(problem)) {
@@ -911,7 +942,7 @@ export function WorkBoard(props: {
         </Space>
       </div>
       {chatLayout || !error ? null : <ErrorAlert error={error} />}
-      {chatLayout || !warning ? null : <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={warning} />}
+      <Flash text={warning} tone="warning" />
       {!chatLayout && reminders.length > 0 ? (
         <Alert
           type="info"
@@ -985,6 +1016,18 @@ export function WorkBoard(props: {
                     <Button size="small" onClick={() => openDockChat(detail, true)}>
                       {tr("Cửa sổ", "窗口")}
                     </Button>
+                    {canHandle && detail.member?.id ? (
+                      <Popconfirm
+                        title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
+                        okText={tr("Ghi nhận", "记录")}
+                        cancelText={tr("Không", "取消")}
+                        onConfirm={() => void markPromotion(detail.member?.id ?? "")}
+                      >
+                        <Button size="small" disabled={busy || promoFor === detail.member.id}>
+                          {promoFor === detail.member.id ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
+                        </Button>
+                      </Popconfirm>
+                    ) : null}
                     {canHandle && open
                       ? nextStatuses.map((next) => (
                           <Button key={next} size="small" disabled={busy} onClick={() => void changeStatus(next)}>
@@ -1037,7 +1080,6 @@ export function WorkBoard(props: {
                   })}
                 </div>
                 {error ? <p className="chat-compose__error">{error.message}</p> : null}
-                {warning ? <p className="chat-note">{warning}</p> : null}
                 {canHandle && open ? (
                   <Form
                     className="chat-compose"
@@ -1162,6 +1204,18 @@ export function WorkBoard(props: {
                   <Button type="primary" htmlType="submit" loading={busy} disabled={reply.trim().length === 0}>
                     {tr("Gửi", "发送")}
                   </Button>
+                  {detail.member?.id ? (
+                    <Popconfirm
+                      title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
+                      okText={tr("Ghi nhận", "记录")}
+                      cancelText={tr("Không", "取消")}
+                      onConfirm={() => void markPromotion(detail.member?.id ?? "")}
+                    >
+                      <Button disabled={busy || promoFor === detail.member.id}>
+                        {promoFor === detail.member.id ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
+                      </Button>
+                    </Popconfirm>
+                  ) : null}
                   {nextStatuses.map((next) => (
                     <Button key={next} disabled={busy} onClick={() => void changeStatus(next)}>
                       {statusText(next, tr)}

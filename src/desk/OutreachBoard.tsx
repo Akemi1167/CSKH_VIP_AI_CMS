@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ListPager } from "./pager.tsx";
 import { ApiError, api } from "../api.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash } from "../toast.tsx";
 import { useTr } from "./language.tsx";
 
 type Group = "approached" | "pending" | "no_answer" | "bad_number";
@@ -299,7 +300,7 @@ export function OutreachBoard(props: { canCreate: boolean; onUnauthorized: () =>
           </div>
         </Form>
       ) : null}
-      {note ? <Typography.Paragraph>{note}</Typography.Paragraph> : null}
+      <Flash text={note} />
       {error ? <ErrorAlert error={error} /> : null}
       {report?.truncated ? <Typography.Paragraph type="secondary">{tr("Danh sách trong khoảng này quá dài, chỉ thống kê 2000 hội viên đầu.", "该时间范围内名单过长，只统计前 2000 名会员。")}</Typography.Paragraph> : null}
       <Table

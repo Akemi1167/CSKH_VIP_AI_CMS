@@ -1,4 +1,4 @@
-import { Alert, Button, DatePicker, Form, Modal, Segmented, Select, Switch, TimePicker, Typography } from "antd";
+import { Button, DatePicker, Form, Modal, Segmented, Select, Switch, TimePicker, Typography } from "antd";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import { timezoneChoices, timezoneName } from "../copy.ts";
 import { clockLabel, clockState, shiftFieldErrors } from "../schedule.ts";
 import type { FieldErrors, Shift } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash } from "../toast.tsx";
 import { RosterGrid } from "./RosterGrid.tsx";
 
 type When = "now" | "later";
@@ -237,7 +238,7 @@ export function ScheduleBoard(props: {
             {props.canAdmin ? <ShiftCard title={tr("Sắp tới", "即将开始")} shift={upcoming} loading={loading} empty={tr("Chưa hẹn ca mới", "尚未预约新班次")} /> : null}
           </div>
           <div className="shift-form">
-          {saved ? <Alert type="success" showIcon style={{ marginBottom: 12 }} message={saved} /> : null}
+          <Flash text={saved} />
           <ErrorAlert error={formError} />
           <Form className="staff-form" layout="vertical" requiredMark={false} onFinish={() => void submit()}>
             <div className="staff-split">

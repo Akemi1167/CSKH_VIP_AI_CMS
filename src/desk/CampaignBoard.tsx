@@ -9,6 +9,7 @@ import { useTr } from "./language.tsx";
 import { ListPager, clientPagination } from "./pager.tsx";
 import { TestVoice } from "./VoiceBoard.tsx";
 import { ErrorAlert } from "../ui.tsx";
+import { toastOk } from "../toast.tsx";
 
 type Channel = "sms" | "ai_voice" | "telegram";
 type CampaignStatus = "DRAFT" | "RUNNING" | "PAUSED" | "COMPLETED";
@@ -244,6 +245,7 @@ export function CampaignBoard(props: {
     setError(null);
     try {
       setAudience(await api<Audience>(`/api/v1/campaigns/${selected.id}/validate`, { method: "POST", body: {} }));
+      toastOk(tr("Đã đếm người nhận.", "已统计接收人数。"));
     } catch (caught) {
       catchProblem(caught, tr("Không đếm được người nhận", "无法统计接收人数"));
     } finally {
@@ -265,6 +267,7 @@ export function CampaignBoard(props: {
       });
       setCareNote("");
       await refreshSelected(selected.id);
+      toastOk(tr("Đã chạy chiến dịch.", "已开始活动。"));
     } catch (caught) {
       catchProblem(caught, tr("Không chạy được chiến dịch", "无法开始活动"));
     } finally {
@@ -281,6 +284,7 @@ export function CampaignBoard(props: {
     try {
       await api(`/api/v1/campaigns/${selected.id}/${to}`, { method: "POST", body: {} });
       await refreshSelected(selected.id);
+      toastOk(to === "pause" ? tr("Đã tạm dừng.", "已暂停。") : tr("Đã chạy tiếp.", "已继续。"));
     } catch (caught) {
       catchProblem(caught, tr("Không đổi được trạng thái", "无法更改状态"));
     } finally {
@@ -378,6 +382,7 @@ export function CampaignBoard(props: {
       setCreateOpen(false);
       setDraft({ name: "", channel: props.voiceTasks ? "ai_voice" : "sms", site: "", body: "", destinationUrl: "", agentId: "", dimensionId: "", maxAttempts: "2" });
       await load(status);
+      toastOk(tr("Đã tạo chiến dịch.", "已创建活动。"));
       return created;
     } catch (caught) {
       catchProblem(caught, tr("Không tạo được chiến dịch", "无法创建活动"));

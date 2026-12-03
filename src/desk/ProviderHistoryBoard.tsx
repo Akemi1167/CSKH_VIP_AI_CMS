@@ -4,6 +4,7 @@ import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { formatStamp } from "../copy.ts";
+import { Flash } from "../toast.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { useDeskLang, useTr } from "./language.tsx";
 import { ListPager, clientPagination } from "./pager.tsx";
@@ -258,7 +259,7 @@ export function ProviderHistoryBoard(props: {
           </div>
         </div>
       ) : null}
-      {notice ? <p className="page-note">{notice}</p> : null}
+      <Flash text={notice} />
       {props.channel === "sms" ? (
         <Table rowKey="provider_ref" size="middle" columns={smsColumns} dataSource={items} loading={loading} pagination={false} locale={{ emptyText: tr("Chưa có lịch sử. Bấm đồng bộ để lấy từ Laaffic.", "还没有记录。点同步从 Laaffic 获取。") }} />
       ) : (
@@ -576,14 +577,19 @@ function DialogueCell(props: { turns: DialogueTurn[] | null }) {
       <Button size="small" onClick={() => setOpen(true)}>
         {tr(`Xem ${turns.length} lượt`, `查看 ${turns.length} 轮`)}
       </Button>
-      <Modal open={open} title={tr("Nội dung cuộc gọi", "通话内容")} footer={null} onCancel={() => setOpen(false)}>
-        <div className="log-dialogue">
-          {turns.map((turn, index) => (
-            <p key={`${turn.role}-${index}`}>
-              <strong>{turn.role}.</strong> {turn.text}
-              {turn.at ? <time>{formatStamp(turn.at)}</time> : null}
-            </p>
-          ))}
+      <Modal open={open} title={tr("Nội dung cuộc gọi", "通话内容")} footer={null} width={520} onCancel={() => setOpen(false)}>
+        <div className="call-dialogue">
+          {turns.map((turn, index) => {
+            const customer = turn.role === "Khách";
+            const label = customer ? tr("Khách", "客户") : turn.role === "Khác" ? tr("Khác", "其他") : "AI";
+            return (
+              <article key={`${turn.role}-${index}`} className={customer ? "chat-bubble chat-bubble--customer" : "chat-bubble chat-bubble--bot"}>
+                {customer ? null : <span className="chat-who">{label}</span>}
+                <p>{turn.text}</p>
+                {turn.at ? <time>{formatStamp(turn.at)}</time> : null}
+              </article>
+            );
+          })}
         </div>
       </Modal>
     </>

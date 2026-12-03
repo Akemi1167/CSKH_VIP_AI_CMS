@@ -1,5 +1,5 @@
 import { ReloadOutlined } from "@ant-design/icons";
-import { Alert, Button, Form, Input, Modal, Select, Table, Typography } from "antd";
+import { Button, Form, Input, Modal, Select, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
@@ -7,6 +7,7 @@ import { useTr } from "./language.tsx";
 import { formatStamp } from "../copy.ts";
 import type { Staff } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash, toastOk } from "../toast.tsx";
 import { ListPager } from "./pager.tsx";
 
 type QueueItem = {
@@ -117,6 +118,9 @@ export function QueueBoard(props: { canAssign: boolean; canListStaff: boolean; o
       setTarget(null);
       setUserId(undefined);
       await load();
+      if (notes.length === 0) {
+        toastOk(tr("Đã giao hội thoại.", "已分配会话。"));
+      }
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không giao được task", "无法分配任务"), "");
       if (!failAuth(problem)) {
@@ -150,7 +154,7 @@ export function QueueBoard(props: { canAssign: boolean; canListStaff: boolean; o
         </Button>
       </div>
       {error ? <ErrorAlert error={error} /> : null}
-      {warning ? <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={warning} /> : null}
+      <Flash text={warning} tone="warning" />
       <Table
         rowKey="id"
         size="middle"

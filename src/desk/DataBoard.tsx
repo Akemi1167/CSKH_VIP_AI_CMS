@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import type { Page, VipCustomer } from "../types.ts";
+import { Flash } from "../toast.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager } from "./pager.tsx";
@@ -190,7 +191,7 @@ export function DataBoard(props: {
         </div>
       </div>
       {error ? <ErrorAlert error={error} /> : null}
-      {notice ? <Typography.Paragraph type="success">{notice}</Typography.Paragraph> : null}
+      <Flash text={notice} />
       {props.mode === "assign" && props.canWrite && !site ? <p className="page-note">{tr("Chọn một trang trước khi phân bổ.", "请先选择站点再分配。")}</p> : null}
       <Table
         rowKey="id"

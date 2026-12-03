@@ -1,4 +1,4 @@
-import { Alert, Button, ConfigProvider, Form, Input, Space } from "antd";
+import { Button, ConfigProvider, Form, Input, Space } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import viVN from "antd/locale/vi_VN";
 import { LoginOutlined } from "@ant-design/icons";
@@ -9,6 +9,7 @@ import { groupSecret } from "../draft.ts";
 import { copyText } from "../password.ts";
 import type { UserProfile } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash } from "../toast.tsx";
 import { LangSwitch, LOGIN_TEXT, useDeskLang } from "../desk/language.tsx";
 import { lightTheme } from "../theme.ts";
 import { UiFrame } from "../uiFrame.tsx";
@@ -235,9 +236,7 @@ export function AuthScreen(props: {
       </div>
       <div className="login-form-card">
         <span className="login-on-air-badge">{badge}</span>
-        {props.notice && step === "credentials" ? (
-          <Alert style={{ marginBottom: 16 }} type={props.noticeTone === "error" ? "error" : "success"} showIcon message={props.notice} />
-        ) : null}
+        <Flash text={step === "credentials" ? props.notice : null} tone={props.noticeTone === "error" ? "error" : "success"} />
         <ErrorAlert error={error} />
 
         {step === "credentials" ? (

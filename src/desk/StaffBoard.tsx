@@ -19,6 +19,7 @@ import {
 } from "../draft.ts";
 import type { CreateStaffBody, Draft, FieldErrors, Role, Staff, UpdateStaffBody, UserProfile } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { toastOk } from "../toast.tsx";
 import { StaffEditor } from "./StaffEditor.tsx";
 
 type Selection = { kind: "idle" } | { kind: "create" } | { kind: "edit"; id: string };
@@ -365,6 +366,7 @@ export function StaffBoard(props: {
         setDraft({ ...draft, work_functions: [...updated.work_functions] });
         setOrigin({ ...origin, work_functions: [...updated.work_functions] });
       }
+      toastOk(work_functions.includes(code) ? tr("Đã bật chức năng.", "已开启职能。") : tr("Đã tắt chức năng.", "已关闭职能。"));
     } catch (caught) {
       const error = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không đổi được chức năng", "无法更改职能"), "");
       if (!failAuth(error)) {

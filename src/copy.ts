@@ -114,6 +114,7 @@ const CARE_LABELS_ALL: { value: string; vi: string; zh: string; revoke?: boolean
   { value: "khach_tu_choi", vi: "Khách từ chối", zh: "会员拒绝" },
   { value: "khong_phan_hoi", vi: "Không phản hồi", zh: "无回复" },
   { value: "dnc", vi: "Không liên hệ nữa", zh: "不再联系" },
+  { value: "da_nhan_khuyen_mai", vi: "Đã nhận khuyến mãi", zh: "已领优惠" },
   { value: "go_thanh_cong", vi: "Gỡ thành công", zh: "取消成功", revoke: true },
   { value: "go_dnc", vi: "Gỡ không liên hệ", zh: "取消不再联系", revoke: true },
 ];

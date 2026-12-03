@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { imageFromPaste } from "../clipboardImage.ts";
 import { formatStamp } from "../copy.ts";
+import { Flash, toastOk } from "../toast.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { ChatBody } from "./ChatBody.tsx";
 import { StagedPhoto, useStagedPhoto } from "./stagedPhoto.tsx";
@@ -262,6 +263,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
         body: { version: detail.version },
       });
       await readChat(taskId);
+      toastOk(tr("Đã thu hồi tin.", "已撤回消息。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không thu hồi được tin", "无法撤回消息"), "");
       if (!failAuth(problem)) {
@@ -380,7 +382,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
         </Button>
       </div>
       {error ? <ErrorAlert error={error} /> : null}
-      {notice ? <Typography.Paragraph>{notice}</Typography.Paragraph> : null}
+      <Flash text={notice} />
       <div className="chat-shell">
         <aside className="chat-list">
           {loading ? <p className="chat-empty">{tr("Đang tải…", "加载中…")}</p> : null}

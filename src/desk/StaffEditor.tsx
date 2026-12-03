@@ -2,6 +2,7 @@ import { Alert, Button, Checkbox, Form, Input, Segmented, Select } from "antd";
 import { useEffect, useState } from "react";
 import { timezoneChoices, accessLabels, roleName, statusLabel } from "../copy.ts";
 import { useTr } from "./language.tsx";
+import { Flash, toastFail } from "../toast.tsx";
 import { copyText, generatePassword } from "../password.ts";
 import type { Draft, FieldErrors, Role } from "../types.ts";
 
@@ -51,6 +52,9 @@ export function StaffEditor(props: {
   async function copy(value: string, kind: "password" | "issued") {
     const ok = await copyText(value);
     setCopied(ok ? kind : "failed");
+    if (!ok) {
+      toastFail(tr("Trình duyệt chặn sao chép. Hãy chọn chuỗi và chép tay.", "浏览器阻止了复制。请选中内容手动复制。"));
+    }
   }
 
   function toggleRole(code: string) {
@@ -66,7 +70,7 @@ export function StaffEditor(props: {
 
   return (
     <Form id="staff-form" className="staff-form" layout="vertical" requiredMark={false} onFinish={props.onSubmit}>
-      {props.saved ? <Alert type="success" showIcon style={{ marginBottom: 12 }} message={props.saved} /> : null}
+      <Flash text={props.saved} />
       {props.issuedPassword ? (
         <Alert
           type="info"
@@ -83,8 +87,7 @@ export function StaffEditor(props: {
           }
         />
       ) : null}
-      {props.blockReason ? <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={props.blockReason} /> : null}
-      {copied === "failed" ? <Alert type="error" showIcon style={{ marginBottom: 12 }} message={tr("Trình duyệt chặn sao chép. Hãy chọn chuỗi và chép tay.", "浏览器阻止了复制。请选中内容手动复制。")} /> : null}
+      <Flash text={props.blockReason} tone="warning" />
 
       <div className="staff-columns">
       <div className="staff-column">

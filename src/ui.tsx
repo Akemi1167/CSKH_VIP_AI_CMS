@@ -1,42 +1,22 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { ApiError } from "./api.ts";
-import { useTr } from "./desk/language.tsx";
-import { copyText } from "./password.ts";
+import { toastFail } from "./toast.tsx";
 
 export function ErrorAlert(props: { error: ApiError | null; action?: ReactNode }) {
-  const tr = useTr();
-  const [copied, setCopied] = useState(false);
-  const requestId = props.error?.requestId ?? "";
+  const error = props.error;
 
   useEffect(() => {
-    setCopied(false);
-  }, [requestId, props.error?.message]);
-
-  if (!props.error) {
-    return null;
-  }
-
-  async function copy() {
-    const ok = await copyText(requestId);
-    if (!ok) {
+    if (!error) {
       return;
     }
-    setCopied(true);
+    const code = error.requestId ? ` · ${shortRequestId(error.requestId)}` : "";
+    toastFail(`${error.message}${code}`);
+  }, [error]);
+
+  if (!error || !props.action) {
+    return null;
   }
-
-  const copyLabel = tr("Sao chép mã yêu cầu", "复制请求编号");
-
-  return (
-    <div className="notice notice--error" role="alert">
-      <p className="notice__text">{props.error.message}</p>
-      {requestId ? (
-        <button type="button" className="notice__code" aria-label={copyLabel} title={copyLabel} onClick={() => void copy()}>
-          {copied ? tr("Đã chép", "已复制") : shortRequestId(requestId)}
-        </button>
-      ) : null}
-      {props.action ? <div className="notice__action">{props.action}</div> : null}
-    </div>
-  );
+  return <div className="notice__action">{props.action}</div>;
 }
 
 function shortRequestId(id: string): string {

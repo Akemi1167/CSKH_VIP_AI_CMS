@@ -1,7 +1,8 @@
-import { Alert, Button, Form, Input, Typography } from "antd";
+import { Button, Form, Input, Typography } from "antd";
 import { useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash } from "../toast.tsx";
 import { LaafficWebhooks } from "./LaafficWebhooks.tsx";
 import { useTr } from "./language.tsx";
 
@@ -89,7 +90,7 @@ export function TestVoice(props: { onUnauthorized: () => void; onMfaSetup: () =>
         {tr("Một cuộc gọi AI tới số bạn nhập, bất kỳ giờ nào. Ghi âm bật. Mỗi lần cách nhau 30 giây.", "向你输入的号码发起一通 AI 呼叫，全天可呼。已开启录音。每次间隔 30 秒。")}
       </p>
       <ErrorAlert error={error} />
-      {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
+      <Flash text={notice} />
       <Form layout="vertical" requiredMark={false} onFinish={() => void submit()}>
         <Form.Item label={tr("Số điện thoại", "电话号码")} validateStatus={fieldError ? "error" : ""} help={fieldError || tr("Nhập số di động, ví dụ 0901234567.", "输入手机号，例如 0901234567。")}>
           <Input value={phone} maxLength={20} inputMode="tel" autoComplete="off" onChange={(event) => setPhone(event.target.value)} />

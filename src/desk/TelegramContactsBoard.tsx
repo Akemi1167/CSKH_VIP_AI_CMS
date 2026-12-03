@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash } from "../toast.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager } from "./pager.tsx";
 
@@ -208,7 +209,7 @@ export function TelegramContactsBoard(props: { onUnauthorized: () => void; onMfa
           {tr(picked.length > 0 ? `Gửi cho ${picked.length} tài khoản đã chọn` : "Gửi cho danh sách đang lọc", picked.length > 0 ? `发送给已选的 ${picked.length} 个账号` : "发送给当前筛选名单")}
         </Button>
       </Form>
-      {note ? <Typography.Paragraph>{note}</Typography.Paragraph> : null}
+      <Flash text={note} />
       {error ? <ErrorAlert error={error} /> : null}
       <Table
         rowKey="chat_id"

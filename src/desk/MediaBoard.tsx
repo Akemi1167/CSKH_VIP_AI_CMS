@@ -5,6 +5,7 @@ import { ApiError, api } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import { copyText } from "../password.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { toastFail, toastOk } from "../toast.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager } from "./pager.tsx";
 import { trackLibraryUpload } from "./uploadImage.ts";
@@ -91,6 +92,7 @@ export function MediaBoard(props: { canWrite: boolean; onUnauthorized: () => voi
     trackLibraryUpload(file, {
       onDone: () => {
         setUploading(false);
+        toastOk(tr("Đã tải ảnh lên.", "已上传图片。"));
         setPage(1);
         void load(1).catch((caught: unknown) => {
           const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải được ảnh", "无法加载图片"), "");
@@ -110,8 +112,10 @@ export function MediaBoard(props: { canWrite: boolean; onUnauthorized: () => voi
 
   async function copyUrl(item: MediaItem) {
     if (!item.url || !(await copyText(item.url))) {
+      toastFail(tr("Trình duyệt chặn sao chép. Hãy chọn chuỗi và chép tay.", "浏览器阻止了复制。请选中内容手动复制。"));
       return;
     }
+    toastOk(tr("Đã chép đường dẫn.", "已复制地址。"));
     setCopiedId(item.id);
     window.setTimeout(() => setCopiedId((current) => (current === item.id ? "" : current)), 1500);
   }
@@ -127,6 +131,7 @@ export function MediaBoard(props: { canWrite: boolean; onUnauthorized: () => voi
         try {
           await api(`/api/v1/media/${item.id}`, { method: "DELETE" });
           setItems((current) => current.filter((row) => row.id !== item.id));
+          toastOk(tr("Đã xóa ảnh.", "已删除图片。"));
         } catch (caught) {
           const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không xóa được ảnh", "无法删除图片"), "");
           if (!failAuth(problem)) {

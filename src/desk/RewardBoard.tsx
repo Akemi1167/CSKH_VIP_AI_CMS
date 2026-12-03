@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import type { VipCustomer } from "../types.ts";
+import { Flash } from "../toast.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { ListPager } from "./pager.tsx";
 import { useTr } from "./language.tsx";
@@ -216,7 +217,7 @@ export function RewardBoard(props: { canReadCustomers: boolean; onUnauthorized: 
         </Button>
       </div>
       {error ? <ErrorAlert error={error} /> : null}
-      {notice ? <Typography.Paragraph type="success">{notice}</Typography.Paragraph> : null}
+      <Flash text={notice} />
       <Typography.Title level={5}>{tr("Điều kiện thưởng", "奖励条件")}</Typography.Title>
       <Typography.Paragraph type="secondary">{tr("Bảng để CSVIP đối chiếu. Để trống cho đến khi nhập điều kiện đã công bố.", "供 CSVIP 对照的表。在录入已公布的条件之前保持空白。")}</Typography.Paragraph>
       {rules.map((rule, index) => (

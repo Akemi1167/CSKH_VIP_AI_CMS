@@ -3,6 +3,8 @@ import { Alert, Button, Input, Space, Spin, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { useTr } from "./language.tsx";
+import { Flash, toastOk } from "../toast.tsx";
+import { ErrorAlert } from "../ui.tsx";
 import { classifyDay, dayWindows, markBody, nextMark, type Mark } from "../roster.ts";
 import type { Leave, Shift } from "../types.ts";
 
@@ -167,7 +169,11 @@ export function RosterGrid(props: {
         });
         if (created.released_task_count > 0) {
           setNotice(tr(`Đã trả ${created.released_task_count} hội thoại đang mở về hàng chờ.`, `已将 ${created.released_task_count} 个进行中的会话退回队列。`));
+        } else {
+          toastOk(tr("Đã cập nhật ngày nghỉ.", "已更新休息日。"));
         }
+      } else {
+        toastOk(tr("Đã cập nhật ngày nghỉ.", "已更新休息日。"));
       }
       const fresh = await api<{ leave: Leave[] }>(`/api/v1/admin/staff/${person.id}/schedule`);
       setLeaves((currentLeaves) => new Map(currentLeaves).set(person.id, fresh.leave));
@@ -231,8 +237,8 @@ export function RosterGrid(props: {
       <p className="page-note" style={{ marginTop: 0 }}>
         {tr("Ô trống là đang đi làm. Bấm lần lượt: cả ngày, nghỉ sáng, nghỉ chiều, không lương, rồi về đi làm. Sáng là trước giờ nghỉ giữa ca, chiều là sau giờ nghỉ. Không có giờ nghỉ thì chia đôi ca. Mục O là ngày ngoài giờ làm; lịch này chưa có ngày nghỉ cố định nên chưa tô ô đó.", "空格表示出勤。依次点击：全天、上午休息、下午休息、无薪，然后恢复出勤。上午是班中休息之前，下午是休息之后。没有休息时间则把班次对半分开。O 表示非工作日；当前排班没有固定休息日，所以还不会标出这些格子。")}
       </p>
-      {notice ? <Alert type="info" showIcon style={{ marginBottom: 12 }} message={notice} /> : null}
-      {error ? <Alert type="error" showIcon style={{ marginBottom: 12 }} message={error.message} /> : null}
+      <Flash text={notice} tone="info" />
+      <ErrorAlert error={error} />
       {!props.canList ? <Alert type="warning" showIcon message={tr("Bạn không có quyền xem danh sách nhân viên.", "你没有查看员工列表的权限。")} /> : null}
       {!props.shift ? <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={tr("Chưa có giờ ca. Đặt giờ ca trước khi ghi nghỉ.", "尚未设置班次时间。请先设置班次时间再登记休息。")} /> : null}
       {loading ? (

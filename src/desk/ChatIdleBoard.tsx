@@ -1,6 +1,7 @@
 import { Button, InputNumber, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
+import { Flash } from "../toast.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
 
@@ -100,7 +101,7 @@ export function ChatIdleBoard(props: { canWrite: boolean; onUnauthorized: () => 
         ) : null}
       </div>
       {error ? <ErrorAlert error={error} /> : null}
-      {notice ? <Typography.Paragraph>{notice}</Typography.Paragraph> : null}
+      <Flash text={notice} />
       <InputNumber
         min={0}
         max={240}

@@ -1,5 +1,5 @@
 import { DownloadOutlined } from "@ant-design/icons";
-import { Alert, Button, Form, Input, Modal, Table, Tag, Typography } from "antd";
+import { Button, Form, Input, Modal, Table, Tag, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, toApiUrl } from "../api.ts";
@@ -7,6 +7,7 @@ import { formatStamp } from "../copy.ts";
 import { useTr } from "./language.tsx";
 import { ListPager, clientPagination } from "./pager.tsx";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash } from "../toast.tsx";
 
 type StationSms = {
   code: string;
@@ -99,7 +100,7 @@ export function StationSmsBoard(props: { canWrite: boolean; canTest: boolean; ca
       </div>
       <BulkSms canSend={props.canTest} canImport={props.canImport} onUnauthorized={props.onUnauthorized} onMfaSetup={props.onMfaSetup} />
       {error ? <ErrorAlert error={error} /> : null}
-      {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
+      <Flash text={notice} />
       <Table rowKey="code" columns={columns} dataSource={items} loading={loading} pagination={clientPagination} />
       {editing ? (
         <EditSms
@@ -307,7 +308,7 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
         )}
       </p>
       <ErrorAlert error={error} />
-      {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
+      <Flash text={notice} />
       {props.canSend ? (
         <Form layout="vertical" requiredMark={false} onFinish={() => void submit()}>
           <Form.Item label={tr("Người nhận", "接收人")} validateStatus={fieldError ? "error" : ""} help={fieldError || tr("File bốn cột tối đa 500 dòng. Mỗi dòng tài khoản hoặc số thì tối đa 100.", "四列文件最多 500 行。每行一个账号或号码时最多 100 行。")}>

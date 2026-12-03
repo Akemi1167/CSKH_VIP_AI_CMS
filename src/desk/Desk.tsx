@@ -8,6 +8,7 @@ import { ChunkBoundary, isMissingChunk, reloadForNewBuild } from "../chunk.tsx";
 import { roleName } from "../copy.ts";
 import type { UserProfile } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { toastOk } from "../toast.tsx";
 import { UiFrame } from "../uiFrame.tsx";
 import { ChatDock } from "./ChatDock.tsx";
 import { UploadBar } from "./UploadBar.tsx";
@@ -396,6 +397,7 @@ export function Desk(props: {
       await api("/api/v1/staff/avatar", { method: "PUT", body });
       setProfile((current) => ({ ...current, has_avatar: true }));
       setAvatarTick(Date.now());
+      toastOk(deskLang() === "zh" ? "已更新头像。" : "Đã cập nhật ảnh đại diện.");
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", DESK_TEXT.avatarError[deskLang()], "");
       if (problem.status === 401) {
@@ -417,6 +419,7 @@ export function Desk(props: {
       const saved = await api<{ accepting_work: boolean }>("/api/v1/staff/availability", { method: "PUT", body: { accepting_work: next } });
       setAccepting(saved.accepting_work);
       setProfile((current) => ({ ...current, accepting_work: saved.accepting_work }));
+      toastOk(saved.accepting_work ? (deskLang() === "zh" ? "已开始接单。" : "Đã bật nhận việc.") : deskLang() === "zh" ? "已暂停接单。" : "Đã tắt nhận việc.");
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", DESK_TEXT.availabilityError[lang], "");
       if (problem.status === 401) {

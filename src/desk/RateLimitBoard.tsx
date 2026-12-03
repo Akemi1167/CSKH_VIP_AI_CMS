@@ -1,7 +1,8 @@
-import { Alert, Button, Input, Tag, Typography } from "antd";
+import { Button, Input, Tag, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash } from "../toast.tsx";
 import { useTr } from "./language.tsx";
 
 type Policy = {
@@ -120,7 +121,7 @@ export function RateLimitBoard(props: { canWrite: boolean; onUnauthorized: () =>
         ) : null}
       </div>
       {error ? <ErrorAlert error={error} /> : null}
-      {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
+      <Flash text={notice} />
       {!saved && !loading ? <p className="page-note">{tr("Chưa lưu trên CMS. Danh sách dưới đây là mặc định của server. Bấm Lưu để giữ danh sách này.", "尚未保存到 CMS。下面的列表是服务器默认值。点击保存以保留此列表。")}</p> : null}
       <div className="shift-form">
         <p className="shift-card__label">{tr("Địa chỉ được bỏ qua", "已排除的地址")}</p>

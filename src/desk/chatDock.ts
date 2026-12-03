@@ -16,7 +16,7 @@ export type DockTask = {
   assignee_name?: string | null;
   client_ip?: string | null;
   client_country?: string | null;
-  member?: { game_account?: string | null; display_name?: string | null; site?: string | null } | null;
+  member?: { id?: string | null; game_account?: string | null; display_name?: string | null; site?: string | null } | null;
   messages: DockMessage[];
 };
 

@@ -1,10 +1,11 @@
-import { Button, DatePicker, Drawer, Form, Input, Select, Space, Tag, Typography } from "antd";
+import { Button, DatePicker, Drawer, Form, Input, Popconfirm, Select, Space, Tag, Typography } from "antd";
 import type { Dayjs } from "dayjs";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { careChoices, careLabelHelp, careLabelName, formatStamp } from "../copy.ts";
 import type { VipCustomer } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { toastOk } from "../toast.tsx";
 import { useTr } from "./language.tsx";
 
 type CareItem = {
@@ -137,6 +138,7 @@ export function MemberDrawer(props: {
       if (saved.care_pool === "kho_data") {
         setOwnerId(null);
       }
+      toastOk(tr(`Đã chuyển sang ${poolName(saved.care_pool, tr)}.`, `已转到${poolName(saved.care_pool, tr)}。`));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không chuyển được kho chăm sóc", "无法切换关怀库"), "");
       if (!failAuth(problem)) {
@@ -156,6 +158,7 @@ export function MemberDrawer(props: {
         body: { user_id: next },
       });
       setOwnerId(saved.owner_user_id);
+      toastOk(saved.owner_user_id ? tr("Đã gán người giữ.", "已指定负责人。") : tr("Đã bỏ người giữ.", "已取消负责人。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gán được người giữ", "无法指定负责人"), "");
       if (!failAuth(problem)) {
@@ -186,8 +189,29 @@ export function MemberDrawer(props: {
       setNote("");
       setWhen(null);
       await load();
+      toastOk(tr("Đã gắn nhãn.", "已添加标签。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gắn được nhãn", "无法添加标签"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function markPromotion() {
+    setSaving(true);
+    setError(null);
+    try {
+      await api(`/api/v1/vip-customers/${props.customer.id}/care-labels`, {
+        method: "POST",
+        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi" },
+      });
+      await load();
+      toastOk(tr("Đã ghi nhận khuyến mãi.", "已记录已领优惠。"));
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không ghi được đã nhận khuyến mãi", "无法记录已领优惠"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
@@ -202,6 +226,7 @@ export function MemberDrawer(props: {
     try {
       await api(`/api/v1/vip-customers/${props.customer.id}/consent`, { method: "POST", body: { channel, status } });
       setConsent((current) => ({ ...current, [channel]: status }));
+      toastOk(status === "granted" ? tr("Đã ghi nhận đồng ý.", "已记录同意。") : tr("Đã ghi nhận từ chối.", "已记录拒绝。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không ghi được đồng ý nhận tin", "无法记录接收同意"), "");
       if (!failAuth(problem)) {
@@ -244,6 +269,18 @@ export function MemberDrawer(props: {
         </Form>
       ) : null}
       <Typography.Text type="secondary">{loading && !care ? tr("Đang tải nhãn…", "正在加载标签…") : `${tr("Nhãn hiện tại: ", "当前标签：")}${care?.current_label ? careLabelName(care.current_label) : tr("Chưa có", "暂无")}`}</Typography.Text>
+      {props.canImport && pool === "active" ? (
+        <Popconfirm
+          title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
+          okText={tr("Ghi nhận", "记录")}
+          cancelText={tr("Không", "取消")}
+          onConfirm={() => void markPromotion()}
+        >
+          <Button style={{ margin: "12px 0" }} disabled={saving || care?.current_label === "da_nhan_khuyen_mai"}>
+            {care?.current_label === "da_nhan_khuyen_mai" ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
+          </Button>
+        </Popconfirm>
+      ) : null}
       <div className="task-thread">
         {(care?.items ?? []).map((item) => (
           <p key={item.id} className="page-note">

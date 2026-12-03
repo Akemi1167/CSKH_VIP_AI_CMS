@@ -1,7 +1,8 @@
-import { Alert, Button, Form, Input, Switch, Tag, Typography } from "antd";
+import { Button, Form, Input, Switch, Tag, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { Flash } from "../toast.tsx";
 import { useTr } from "./language.tsx";
 
 type Bot = {
@@ -109,7 +110,7 @@ export function TelegramBoard(props: { onUnauthorized: () => void; onMfaSetup: (
         </div>
       </div>
       {error ? <ErrorAlert error={error} /> : null}
-      {notice ? <Alert type="success" showIcon style={{ marginBottom: 16 }} message={notice} /> : null}
+      <Flash text={notice} />
       <div className="shift-grid">
         <article className="shift-card">
           <p className="shift-card__label">{tr("Bot", "机器人")}</p>

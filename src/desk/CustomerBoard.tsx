@@ -1,11 +1,12 @@
 import { PlusOutlined, ReloadOutlined, UploadOutlined } from "@ant-design/icons";
-import { Alert, Button, Form, Input, Modal, Segmented, Select, Table, Tag, Typography } from "antd";
+import { Alert, Button, Form, Input, Modal, Popconfirm, Segmented, Select, Table, Tag, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { careLabelName, formatStamp } from "../copy.ts";
 import type { ImportJob, Page, VipCustomer } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
+import { toastOk } from "../toast.tsx";
 import { ListPager } from "./pager.tsx";
 import { MemberDrawer } from "./MemberDrawer.tsx";
 import { useTr } from "./language.tsx";
@@ -69,6 +70,7 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
   const [refreshingJob, setRefreshingJob] = useState(false);
   const [stations, setStations] = useState<string[]>([]);
   const [member, setMember] = useState<VipCustomer | null>(null);
+  const [marking, setMarking] = useState<string | null>(null);
   const [view, setView] = useState<"list" | "stale">("list");
   const [stale, setStale] = useState<StaleCustomer[]>([]);
 
@@ -180,6 +182,7 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
       const created = await api<ImportJob>("/api/v1/vip-customers/import-jobs", { method: "POST", body });
       setJob(await readJob(created));
       setFilters((current) => ({ ...current }));
+      toastOk(tr("Đã nhận file. Đang nhập hội viên.", "已收到文件，正在导入会员。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không nhập được file", "无法导入文件"), "");
       if (!failAuth(problem)) {
@@ -208,6 +211,27 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
     }
   }
 
+  async function markPromotion(row: VipCustomer) {
+    setMarking(row.id);
+    setError(null);
+    try {
+      await api(`/api/v1/vip-customers/${row.id}/care-labels`, {
+        method: "POST",
+        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi" },
+      });
+      setItems((current) => current.map((item) => (item.id === row.id ? { ...item, cared: true, care_label: "da_nhan_khuyen_mai" } : item)));
+      setMember((current) => (current?.id === row.id ? { ...current, cared: true, care_label: "da_nhan_khuyen_mai" } : current));
+      toastOk(tr("Đã ghi nhận khuyến mãi.", "已记录已领优惠。"));
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không ghi được đã nhận khuyến mãi", "无法记录已领优惠"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setMarking(null);
+    }
+  }
+
   const columns: TableColumnsType<VipCustomer> = [
     { title: tr("Tài khoản game", "游戏账号"), ellipsis: true, render: (_, row) => row.game_account || row.display_name },
     { title: tr("Số", "号码"), dataIndex: "phone_mask", width: 140 },
@@ -222,6 +246,23 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
     { title: tr("Chăm sóc", "关怀"), width: 150, render: (_, row) => careTag(row, tr) },
     { title: tr("Gọi", "通话"), width: 140, render: (_, row) => callTag(row.call_reach, tr) },
     { title: tr("Tạo lúc", "创建时间"), dataIndex: "created_at", width: 160, render: (value: string) => formatStamp(value) },
+    {
+      title: tr("Thao tác", "操作"),
+      width: 170,
+      render: (_, row) =>
+        props.canImport && row.care_pool === "active" ? (
+          <Popconfirm
+            title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
+            okText={tr("Ghi nhận", "记录")}
+            cancelText={tr("Không", "取消")}
+            onConfirm={() => void markPromotion(row)}
+          >
+            <Button size="small" disabled={marking === row.id || row.care_label === "da_nhan_khuyen_mai"} onClick={(event) => event.stopPropagation()}>
+              {row.care_label === "da_nhan_khuyen_mai" ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
+            </Button>
+          </Popconfirm>
+        ) : null,
+    },
   ];
 
   return (
@@ -493,6 +534,7 @@ function CreateCustomer(props: { stations: string[]; onClose: () => void; onCrea
           site: site.trim().toUpperCase(),
         },
       });
+      toastOk(tr("Đã thêm hội viên.", "已添加会员。"));
       props.onCreated();
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không thêm được hội viên", "无法添加会员"), "");

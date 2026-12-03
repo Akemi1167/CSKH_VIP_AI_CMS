@@ -2341,6 +2341,17 @@ html[data-theme="light"] .log-sheet__title {
   white-space: nowrap;
 }
 
+.call-dialogue {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(60vh, 520px);
+  padding: 16px 12px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--c-sunken);
+}
+
 .ant-modal {
   max-width: calc(100vw - 32px);
 }
