@@ -467,12 +467,23 @@ function CallTable(props: { calls: HistoryItem[]; columns: TableColumnsType<Hist
   );
   return (
     <div className="history-calls">
-      <Table rowKey="provider_ref" size="small" columns={columns} dataSource={props.calls} pagination={clientPagination} />
-      {clip ? (
-        <div className="history-player">
-          <audio className="history-audio" controls autoPlay preload="none" src={clip.url} />
-        </div>
-      ) : null}
+      <Table
+        rowKey="provider_ref"
+        size="small"
+        columns={columns}
+        dataSource={props.calls}
+        pagination={clientPagination}
+        expandable={{
+          showExpandColumn: false,
+          expandedRowKeys: clip ? [clip.ref] : [],
+          expandedRowRender: (row) =>
+            clip?.ref === row.provider_ref ? (
+              <div className="history-player">
+                <audio className="history-audio" controls autoPlay preload="none" src={clip.url} />
+              </div>
+            ) : null,
+        }}
+      />
     </div>
   );
 }

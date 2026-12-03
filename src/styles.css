@@ -1812,7 +1812,7 @@ a {
 
 .voice-task__chevron {
   flex: none;
-  color: #9ec0ff;
+  color: var(--c-subtle);
   font-size: 12px;
   transition: transform 0.15s ease;
 }
@@ -1824,7 +1824,7 @@ a {
 .voice-task__id,
 .voice-task__meta {
   margin: 0;
-  color: #c5d7f5;
+  color: var(--c-subtle);
   font-size: 12px;
 }
 
@@ -1832,7 +1832,7 @@ a {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: #ffffff;
+  color: var(--c-fg);
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -1842,7 +1842,7 @@ a {
 
 .voice-task__summary {
   flex: none;
-  color: #c5d7f5;
+  color: var(--c-subtle);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1857,9 +1857,16 @@ a {
 .voice-task__campaign {
   margin: 4px 0 0;
   padding: 0 16px 0 40px;
-  color: #ffffff;
+  color: var(--c-fg);
   font-size: 14px;
   font-weight: 650;
+}
+
+.voice-task.is-open .voice-task__toggle .voice-task__title,
+.voice-task.is-open .voice-task__toggle .voice-task__summary,
+.voice-task.is-open .voice-task__toggle .voice-task__meta,
+.voice-task.is-open .voice-task__chevron {
+  color: #f8fafc;
 }
 
 .voice-task__meta {
