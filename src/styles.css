@@ -1502,6 +1502,19 @@ a {
   font-size: 12px;
 }
 
+.home-color-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.home-color-row > .ant-input,
+.home-color-row > .ant-input-textarea-affix-wrapper,
+.home-color-row > textarea {
+  flex: 1;
+  min-width: 0;
+}
+
 .home-banner-preview {
   display: block;
   width: 100%;

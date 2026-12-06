@@ -1,4 +1,4 @@
-import { Button, Input, InputNumber, Select, Typography } from "antd";
+import { Button, ColorPicker, Input, InputNumber, Select, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { Flash } from "../toast.tsx";
@@ -15,6 +15,8 @@ type Banner = {
   eyebrow: string;
   title: string;
   body: string;
+  title_color: string;
+  body_color: string;
   action_label: string;
   link_type: LinkType;
   href: string;
@@ -30,7 +32,22 @@ type HomePage = {
   notice?: string;
 };
 
-const EMPTY_BANNER: Banner = { eyebrow: "", title: "", body: "", action_label: "", link_type: "page", href: "", image_id: null, image_key: null, image_url: null };
+const TITLE_COLOR = "#0E342E";
+const BODY_COLOR = "#55706B";
+
+const EMPTY_BANNER: Banner = {
+  eyebrow: "",
+  title: "",
+  body: "",
+  title_color: TITLE_COLOR,
+  body_color: BODY_COLOR,
+  action_label: "",
+  link_type: "page",
+  href: "",
+  image_id: null,
+  image_key: null,
+  image_url: null,
+};
 
 export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
@@ -72,6 +89,8 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
       eyebrow: item.eyebrow,
       title: item.title,
       body: item.body,
+      title_color: bannerColor(item.title_color, TITLE_COLOR),
+      body_color: bannerColor(item.body_color, BODY_COLOR),
       action_label: item.action_label,
       link_type: item.link_type ?? "page",
       href: item.href,
@@ -150,6 +169,8 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
             eyebrow: item.eyebrow.trim(),
             title: item.title.trim(),
             body: item.body.trim(),
+            title_color: bannerColor(item.title_color, TITLE_COLOR),
+            body_color: bannerColor(item.body_color, BODY_COLOR),
             action_label: item.action_label.trim(),
             link_type: item.link_type,
             href: item.link_type === "none" ? "" : item.href.trim(),
@@ -285,8 +306,47 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
           {banners.map((item, index) => (
             <article key={`banner-${index}`} className="home-row home-row--banner">
               <Input value={item.eyebrow} maxLength={40} placeholder={tr("Nhãn nhỏ", "小标签")} disabled={!props.canWrite || loading} onChange={(event) => updateBanner(index, { eyebrow: event.target.value })} />
-              <Input value={item.title} maxLength={120} placeholder={tr("Tiêu đề", "标题")} disabled={!props.canWrite || loading} onChange={(event) => updateBanner(index, { title: event.target.value })} />
-              <Input.TextArea value={item.body} maxLength={400} rows={2} placeholder={tr("Nội dung", "内容")} disabled={!props.canWrite || loading} onChange={(event) => updateBanner(index, { body: event.target.value })} />
+              <div className="home-field">
+                <span>{tr("Tiêu đề", "标题")}</span>
+                <div className="home-color-row">
+                  <Input
+                    value={item.title}
+                    maxLength={120}
+                    placeholder={tr("Tiêu đề", "标题")}
+                    style={{ color: item.title_color }}
+                    disabled={!props.canWrite || loading}
+                    onChange={(event) => updateBanner(index, { title: event.target.value })}
+                  />
+                  <ColorPicker
+                    value={item.title_color}
+                    disabled={!props.canWrite || loading}
+                    disabledAlpha
+                    format="hex"
+                    onChange={(color) => updateBanner(index, { title_color: pickedColor(color.toHexString(), TITLE_COLOR) })}
+                  />
+                </div>
+              </div>
+              <div className="home-field">
+                <span>{tr("Nội dung", "内容")}</span>
+                <div className="home-color-row">
+                  <Input.TextArea
+                    value={item.body}
+                    maxLength={400}
+                    rows={2}
+                    placeholder={tr("Nội dung", "内容")}
+                    style={{ color: item.body_color }}
+                    disabled={!props.canWrite || loading}
+                    onChange={(event) => updateBanner(index, { body: event.target.value })}
+                  />
+                  <ColorPicker
+                    value={item.body_color}
+                    disabled={!props.canWrite || loading}
+                    disabledAlpha
+                    format="hex"
+                    onChange={(color) => updateBanner(index, { body_color: pickedColor(color.toHexString(), BODY_COLOR) })}
+                  />
+                </div>
+              </div>
               <Input value={item.action_label} maxLength={40} placeholder={tr("Chữ trên nút", "按钮文字")} disabled={!props.canWrite || loading} onChange={(event) => updateBanner(index, { action_label: event.target.value })} />
               <LinkChoice
                 linkType={item.link_type}
@@ -377,6 +437,15 @@ function LinkChoice(props: { lined?: boolean; linkType: LinkType; href: string; 
       )}
     </>
   );
+}
+
+function bannerColor(value: string | undefined, fallback: string): string {
+  return pickedColor(value ?? "", fallback);
+}
+
+function pickedColor(value: string, fallback: string): string {
+  const match = /^#([0-9A-Fa-f]{6})/.exec(value.trim());
+  return match ? `#${match[1].toUpperCase()}` : fallback;
 }
 
 function looksExternal(value: string): boolean {
