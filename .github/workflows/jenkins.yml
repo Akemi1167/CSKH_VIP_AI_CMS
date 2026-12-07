@@ -16,4 +16,4 @@ jobs:
       - name: Trigger Jenkins (main)
         if: github.ref == 'refs/heads/main'
         run: |
-          curl -fsSL "$JENKINS_HOST?token=CSKH_VIP_AI_CMS"
+          curl -fsSL "$JENKINS_HOST?token=4a8ea45f019a768ccb545867bdd3e18a53d1eb813c703a68"
