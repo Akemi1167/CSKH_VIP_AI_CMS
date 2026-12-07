@@ -105,6 +105,8 @@ export type VipCustomer = {
   owner_name: string | null;
   cared: boolean;
   care_label: string | null;
+  promotion_recorded?: boolean;
+  promotion_points?: number | null;
   call_reach: "reached" | "missed" | "none";
   created_at: string;
 };

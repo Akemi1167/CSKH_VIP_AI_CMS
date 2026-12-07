@@ -1,10 +1,13 @@
-import { Button, DatePicker, Table, Typography } from "antd";
+import { DownloadOutlined } from "@ant-design/icons";
+import { Button, DatePicker, Select, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
-import { careLabelName, formatStamp } from "../copy.ts";
+import { careChoices, careLabelName, formatStamp } from "../copy.ts";
+import type { Staff } from "../types.ts";
+import { formatPoints } from "./PromotionButton.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager, clientPagination } from "./pager.tsx";
@@ -17,6 +20,7 @@ type HistoryItem = {
   site: string | null;
   label: string;
   note: string;
+  points?: number | null;
   callback_at: string | null;
   actor_name: string | null;
   created_at: string;
@@ -252,12 +256,16 @@ export function ContactBoard(props: { onUnauthorized: () => void; onMfaSetup: ()
   );
 }
 
-export function CareHistoryBoard(props: { onUnauthorized: () => void; onMfaSetup: () => void }) {
+export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [label, setLabel] = useState("");
+  const [staffId, setStaffId] = useState("");
+  const [staff, setStaff] = useState<Staff[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
 
   const failAuth = useCallback(
@@ -276,8 +284,31 @@ export function CareHistoryBoard(props: { onUnauthorized: () => void; onMfaSetup
   );
 
   useEffect(() => {
+    if (!props.canPickStaff) {
+      return;
+    }
     let ignore = false;
-    api<{ items: HistoryItem[]; total?: number }>(`/api/v1/care/history?page=${page}`)
+    api<{ items: Staff[] }>("/api/v1/admin/staff")
+      .then((result) => {
+        if (!ignore) {
+          setStaff(result.items.filter((person) => person.status === "active"));
+        }
+      })
+      .catch((caught: unknown) => {
+        const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải được nhân viên", "无法加载员工"), "");
+        if (!ignore && !failAuth(problem)) {
+          setError(problem);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [failAuth, props.canPickStaff]);
+
+  useEffect(() => {
+    let ignore = false;
+    setLoading(true);
+    api<{ items: HistoryItem[]; total?: number }>(`/api/v1/care/history?${historyQuery(page, label, props.canPickStaff ? staffId : "")}`)
       .then((result) => {
         if (!ignore) {
           setItems(result.items);
@@ -302,7 +333,37 @@ export function CareHistoryBoard(props: { onUnauthorized: () => void; onMfaSetup
     return () => {
       ignore = true;
     };
-  }, [failAuth, page]);
+  }, [failAuth, label, page, props.canPickStaff, staffId]);
+
+  async function download() {
+    setExporting(true);
+    setError(null);
+    try {
+      const result = await api<{ items: HistoryItem[] }>(`/api/v1/care/history?${historyQuery(undefined, label, props.canPickStaff ? staffId : "", 5000)}`);
+      saveCsv("lich-su-cham-soc.csv", [
+        [tr("Lúc", "时间"), tr("Tài khoản", "账号"), tr("Trang", "站点"), tr("Nhãn", "标签"), tr("Điểm", "点数"), tr("Ghi chú", "备注"), tr("Người ghi", "记录人")],
+        ...result.items.map((row) => [
+          formatStamp(row.created_at),
+          row.game_account || row.customer_ref,
+          row.site || "",
+          careLabelName(row.label),
+          row.points ? formatPoints(row.points) : "",
+          row.note,
+          row.actor_name || "",
+        ]),
+      ]);
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải được file", "无法下载文件"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const labelOptions = [{ value: "", label: tr("Mọi trạng thái", "全部状态") }, ...careChoices().map((item) => ({ value: item.value, label: item.label }))];
+  const staffOptions = [{ value: "", label: tr("Mọi nhân viên", "全部员工") }, ...staff.map((person) => ({ value: person.id, label: person.display_name || person.username }))];
 
   return (
     <section>
@@ -313,7 +374,26 @@ export function CareHistoryBoard(props: { onUnauthorized: () => void; onMfaSetup
           </Typography.Title>
           <Typography.Text type="secondary">{tr("Nhãn chăm sóc mới nhất. Người có quyền xem hội viên thấy mọi người; còn lại chỉ thấy việc của mình.", "最新关怀标签。可查看会员的人能看到全部，其他人只看到自己的工作。")}</Typography.Text>
         </div>
+        <Button icon={<DownloadOutlined />} loading={exporting} onClick={() => void download()}>
+          {tr("Tải về", "下载")}
+        </Button>
       </div>
+      <div className="filter-bar">
+        <div className="filter-bar__fields">
+          <Select value={label} options={labelOptions} style={{ minWidth: 220 }} onChange={(value: string) => { setLabel(value); setPage(1); }} />
+          {props.canPickStaff ? (
+            <Select
+              showSearch
+              optionFilterProp="label"
+              value={staffId}
+              options={staffOptions}
+              style={{ minWidth: 220 }}
+              onChange={(value: string) => { setStaffId(value); setPage(1); }}
+            />
+          ) : null}
+        </div>
+      </div>
+      <p className="page-note">{tr("Chọn Thành công để theo dõi khách đã cộng khuyến. Nhân viên chỉ tải về trạng thái mình đã xử lý, tối đa 5000 dòng.", "选择成功可跟踪已计入优惠的会员。员工只能下载自己处理过的状态，最多 5000 行。")}</p>
       {error ? <ErrorAlert error={error} /> : null}
       <HistoryTable loading={loading} items={items} emptyText={tr("Chưa có lịch sử.", "还没有记录。")} paged />
       <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
@@ -413,6 +493,7 @@ function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText
     { title: tr("Tài khoản", "账号"), ellipsis: true, render: (_, row) => row.game_account || row.customer_ref },
     { title: tr("Trang", "站点"), dataIndex: "site", width: 100, render: (value: string | null) => value || "—" },
     { title: tr("Nhãn", "标签"), dataIndex: "label", width: 170, render: (value: string) => careLabelName(value) },
+    { title: tr("Điểm", "点数"), dataIndex: "points", width: 110, align: "right", render: (value: number | null) => (value ? formatPoints(value) : "—") },
     { title: tr("Ghi chú", "备注"), dataIndex: "note", ellipsis: true },
     { title: tr("Người ghi", "记录人"), dataIndex: "actor_name", width: 140, render: (value: string | null) => value || "—" },
   ];
@@ -427,4 +508,39 @@ function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText
       locale={{ emptyText: props.loading ? " " : props.emptyText }}
     />
   );
+}
+
+function historyQuery(page: number | undefined, label: string, staffId: string, limit?: number): string {
+  const params = new URLSearchParams();
+  if (page) {
+    params.set("page", String(page));
+  }
+  if (limit) {
+    params.set("limit", String(limit));
+  }
+  if (label) {
+    params.set("label", label);
+  }
+  if (staffId) {
+    params.set("user_id", staffId);
+  }
+  return params.toString();
+}
+
+function saveCsv(name: string, rows: string[][]) {
+  const text = rows.map((row) => row.map(csvCell).join(",")).join("\n");
+  const blob = new Blob([`\uFEFF${text}`], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(value: string): string {
+  if (/[",\n]/.test(value)) {
+    return `"${value.replaceAll('"', '""')}"`;
+  }
+  return value;
 }

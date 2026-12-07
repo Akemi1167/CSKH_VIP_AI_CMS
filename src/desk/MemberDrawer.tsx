@@ -1,4 +1,4 @@
-import { Button, DatePicker, Drawer, Form, Input, Popconfirm, Select, Space, Tag, Typography } from "antd";
+import { Button, DatePicker, Drawer, Form, Input, Select, Space, Tag, Typography } from "antd";
 import type { Dayjs } from "dayjs";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
@@ -7,11 +7,13 @@ import type { VipCustomer } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { toastOk } from "../toast.tsx";
 import { useTr } from "./language.tsx";
+import { formatPoints, PromotionButton } from "./PromotionButton.tsx";
 
 type CareItem = {
   id: string;
   label: string;
   note: string;
+  points: number | null;
   callback_at: string | null;
   created_at: string;
 };
@@ -42,6 +44,7 @@ function poolName(value: (typeof POOLS)[number], tr: (vi: string, zh: string) =>
 export function MemberDrawer(props: {
   customer: VipCustomer;
   canImport: boolean;
+  canEditPromotion: boolean;
   canRevoke: boolean;
   canAssignOwner: boolean;
   onClose: () => void;
@@ -200,13 +203,13 @@ export function MemberDrawer(props: {
     }
   }
 
-  async function markPromotion() {
+  async function markPromotion(points: number) {
     setSaving(true);
     setError(null);
     try {
       await api(`/api/v1/vip-customers/${props.customer.id}/care-labels`, {
         method: "POST",
-        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi" },
+        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi", points },
       });
       await load();
       toastOk(tr("Đã ghi nhận khuyến mãi.", "已记录已领优惠。"));
@@ -215,6 +218,28 @@ export function MemberDrawer(props: {
       if (!failAuth(problem)) {
         setError(problem);
       }
+      throw problem;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function clearPromotion() {
+    setSaving(true);
+    setError(null);
+    try {
+      await api(`/api/v1/vip-customers/${props.customer.id}/care-labels`, {
+        method: "POST",
+        body: { label: "da_nhan_khuyen_mai", note: "Gỡ khuyến mãi", clear: true },
+      });
+      await load();
+      toastOk(tr("Đã gỡ thẻ khuyến mãi.", "已移除优惠标记。"));
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gỡ được thẻ khuyến mãi", "无法移除优惠标记"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+      throw problem;
     } finally {
       setSaving(false);
     }
@@ -238,6 +263,7 @@ export function MemberDrawer(props: {
   }
 
   const choices = careChoices().filter((item) => props.canRevoke || !item.revoke);
+  const promotion = care?.items.find((item) => item.label === "da_nhan_khuyen_mai") ?? null;
   const title = props.customer.game_account || props.customer.display_name;
   const help = careLabelHelp(label);
 
@@ -269,22 +295,22 @@ export function MemberDrawer(props: {
         </Form>
       ) : null}
       <Typography.Text type="secondary">{loading && !care ? tr("Đang tải nhãn…", "正在加载标签…") : `${tr("Nhãn hiện tại: ", "当前标签：")}${care?.current_label ? careLabelName(care.current_label) : tr("Chưa có", "暂无")}`}</Typography.Text>
-      {props.canImport && pool === "active" ? (
-        <Popconfirm
-          title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
-          okText={tr("Ghi nhận", "记录")}
-          cancelText={tr("Không", "取消")}
-          onConfirm={() => void markPromotion()}
-        >
-          <Button style={{ margin: "12px 0" }} disabled={saving || care?.current_label === "da_nhan_khuyen_mai"}>
-            {care?.current_label === "da_nhan_khuyen_mai" ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
-          </Button>
-        </Popconfirm>
+      {pool === "active" && (props.canImport || (props.canEditPromotion && promotion)) ? (
+        <div style={{ margin: "12px 0" }}>
+          <PromotionButton
+            recorded={Boolean(promotion)}
+            points={promotion?.points ?? null}
+            canEdit={props.canEditPromotion}
+            busy={saving}
+            onSave={markPromotion}
+            onClear={clearPromotion}
+          />
+        </div>
       ) : null}
       <div className="task-thread">
         {(care?.items ?? []).map((item) => (
           <p key={item.id} className="page-note">
-            <Tag>{careLabelName(item.label)}</Tag> {item.note}
+            <Tag>{careLabelName(item.label)}</Tag> {item.points ? `${formatPoints(item.points)} · ` : ""}{item.note}
             {item.callback_at ? ` · ${tr("Hẹn", "预约")} ${formatStamp(item.callback_at)}` : ""} · {formatStamp(item.created_at)}
           </p>
         ))}

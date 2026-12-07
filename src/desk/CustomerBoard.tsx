@@ -1,5 +1,5 @@
 import { PlusOutlined, ReloadOutlined, UploadOutlined } from "@ant-design/icons";
-import { Alert, Button, Form, Input, Modal, Popconfirm, Segmented, Select, Table, Tag, Typography } from "antd";
+import { Alert, Button, Form, Input, Modal, Segmented, Select, Table, Tag, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
@@ -9,6 +9,7 @@ import { ErrorAlert } from "../ui.tsx";
 import { toastOk } from "../toast.tsx";
 import { ListPager } from "./pager.tsx";
 import { MemberDrawer } from "./MemberDrawer.tsx";
+import { PromotionButton } from "./PromotionButton.tsx";
 import { useTr } from "./language.tsx";
 
 type StatusFilter = "all" | "active" | "disabled";
@@ -55,7 +56,7 @@ type StaleCustomer = {
   created_at: string;
 };
 
-export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; canAssignOwner: boolean; onUnauthorized: () => void; onMfaSetup: () => void }) {
+export function CustomerBoard(props: { canImport: boolean; canEditPromotion: boolean; canRevoke: boolean; canAssignOwner: boolean; onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS);
@@ -211,22 +212,47 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
     }
   }
 
-  async function markPromotion(row: VipCustomer) {
+  async function markPromotion(row: VipCustomer, points: number) {
     setMarking(row.id);
     setError(null);
     try {
       await api(`/api/v1/vip-customers/${row.id}/care-labels`, {
         method: "POST",
-        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi" },
+        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi", points },
       });
-      setItems((current) => current.map((item) => (item.id === row.id ? { ...item, cared: true, care_label: "da_nhan_khuyen_mai" } : item)));
-      setMember((current) => (current?.id === row.id ? { ...current, cared: true, care_label: "da_nhan_khuyen_mai" } : current));
+      const next = { cared: true, care_label: "da_nhan_khuyen_mai", promotion_recorded: true, promotion_points: points };
+      setItems((current) => current.map((item) => (item.id === row.id ? { ...item, ...next } : item)));
+      setMember((current) => (current?.id === row.id ? { ...current, ...next } : current));
       toastOk(tr("Đã ghi nhận khuyến mãi.", "已记录已领优惠。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không ghi được đã nhận khuyến mãi", "无法记录已领优惠"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
+      throw problem;
+    } finally {
+      setMarking(null);
+    }
+  }
+
+  async function clearPromotion(row: VipCustomer) {
+    setMarking(row.id);
+    setError(null);
+    try {
+      await api(`/api/v1/vip-customers/${row.id}/care-labels`, {
+        method: "POST",
+        body: { label: "da_nhan_khuyen_mai", note: "Gỡ khuyến mãi", clear: true },
+      });
+      const next = { promotion_recorded: false, promotion_points: null, care_label: row.care_label === "da_nhan_khuyen_mai" ? null : row.care_label };
+      setItems((current) => current.map((item) => (item.id === row.id ? { ...item, ...next } : item)));
+      setMember((current) => (current?.id === row.id ? { ...current, ...next } : current));
+      toastOk(tr("Đã gỡ thẻ khuyến mãi.", "已移除优惠标记。"));
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gỡ được thẻ khuyến mãi", "无法移除优惠标记"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+      throw problem;
     } finally {
       setMarking(null);
     }
@@ -248,19 +274,18 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
     { title: tr("Tạo lúc", "创建时间"), dataIndex: "created_at", width: 160, render: (value: string) => formatStamp(value) },
     {
       title: tr("Thao tác", "操作"),
-      width: 170,
+      width: 190,
       render: (_, row) =>
-        props.canImport && row.care_pool === "active" ? (
-          <Popconfirm
-            title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
-            okText={tr("Ghi nhận", "记录")}
-            cancelText={tr("Không", "取消")}
-            onConfirm={() => void markPromotion(row)}
-          >
-            <Button size="small" disabled={marking === row.id || row.care_label === "da_nhan_khuyen_mai"} onClick={(event) => event.stopPropagation()}>
-              {row.care_label === "da_nhan_khuyen_mai" ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
-            </Button>
-          </Popconfirm>
+        row.care_pool === "active" && (props.canImport || (props.canEditPromotion && row.promotion_recorded)) ? (
+          <PromotionButton
+            size="small"
+            recorded={Boolean(row.promotion_recorded)}
+            points={row.promotion_points ?? null}
+            canEdit={props.canEditPromotion}
+            busy={marking === row.id}
+            onSave={(points) => markPromotion(row, points)}
+            onClear={() => clearPromotion(row)}
+          />
         ) : null,
     },
   ];
@@ -454,6 +479,7 @@ export function CustomerBoard(props: { canImport: boolean; canRevoke: boolean; c
         <MemberDrawer
           customer={member}
           canImport={props.canImport}
+          canEditPromotion={props.canEditPromotion}
           canRevoke={props.canRevoke}
           canAssignOwner={props.canAssignOwner}
           onClose={() => setMember(null)}

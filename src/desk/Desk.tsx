@@ -106,6 +106,7 @@ export function Desk(props: {
   const canAssign = profile.permissions.includes("tasks:assign");
   const canTransfer = profile.permissions.includes("tasks:transfer") && (canReadAllTasks || canReadTeamTasks);
   const canRevokeCare = profile.permissions.includes("care:revoke");
+  const canEditPromotion = profile.roles.includes("team_lead") || profile.roles.includes("admin");
   const canReadCampaigns = profile.permissions.includes("campaigns:read");
   const canCreateCampaigns = profile.permissions.includes("campaigns:create");
   const canValidateCampaigns = profile.permissions.includes("campaigns:validate");
@@ -519,6 +520,7 @@ export function Desk(props: {
           scope={canReadAllTasks ? "staff" : canReadTeamTasks ? "team" : "own"}
           canUpdate={canUpdateTasks}
           canManageAny={canReadAllTasks}
+          canEditPromotion={canEditPromotion}
           selfId={profile.id}
           onUnauthorized={endSession}
           onMfaSetup={props.onMfaSetup}
@@ -547,6 +549,7 @@ export function Desk(props: {
               scope={canReadAllTasks ? "staff" : canReadTeamTasks ? "team" : "own"}
               canUpdate={canUpdateTasks}
               canManageAny={canReadAllTasks}
+              canEditPromotion={canEditPromotion}
               canCancel={canAssign}
               canTransfer={canTransfer}
               canListStaff={canReadStaff}
@@ -565,6 +568,7 @@ export function Desk(props: {
               scope={canReadAllTasks ? "staff" : canReadTeamTasks ? "team" : "own"}
               canUpdate={canUpdateTasks}
               canManageAny={canReadAllTasks}
+              canEditPromotion={canEditPromotion}
               canCancel={canAssign}
               canTransfer={canTransfer}
               canListStaff={canReadStaff}
@@ -574,7 +578,7 @@ export function Desk(props: {
             />
           ) : null}
           {page === "history" && (canReadCustomers || canReadTasks) ? (
-            <CareHistoryBoard onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
+            <CareHistoryBoard canPickStaff={canReadCustomers && canReadStaff} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
           ) : null}
           {page === "personal" && (canReadCustomers || canReadTasks) ? (
             <PersonalReportBoard onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
@@ -613,7 +617,7 @@ export function Desk(props: {
             <DataBoard mode="assign" canWrite={canImportCustomers && canReadSettings} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
           ) : null}
           {page === "customers" && canReadCustomers ? (
-            <CustomerBoard canImport={canImportCustomers} canRevoke={canRevokeCare} canAssignOwner={canImportCustomers && canReadSettings} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
+            <CustomerBoard canImport={canImportCustomers} canEditPromotion={canEditPromotion} canRevoke={canRevokeCare} canAssignOwner={canImportCustomers && canReadSettings} onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
           ) : null}
           {page === "campaigns" && canReadCampaigns ? (
             <CampaignBoard

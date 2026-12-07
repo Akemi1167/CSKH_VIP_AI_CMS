@@ -13,6 +13,7 @@ import { StagedPhoto, useStagedPhoto } from "./stagedPhoto.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager } from "./pager.tsx";
 import { openDockChat, rememberDockChat } from "./chatDock.ts";
+import { PromotionButton } from "./PromotionButton.tsx";
 import { bindInboxBoard, markInboxRead, noteInboxRows, reportTaskRead, sendStaffReply, setInboxFocus, staffChatLive, useInboxUnread } from "./inboxWatch.ts";
 import { showReadMark, withRead } from "../readMark.ts";
 import type { LiveChatMessage } from "./staffChat.ts";
@@ -160,6 +161,7 @@ export function WorkBoard(props: {
   scope?: "own" | "staff" | "team";
   canUpdate: boolean;
   canManageAny?: boolean;
+  canEditPromotion?: boolean;
   canCancel: boolean;
   canTransfer: boolean;
   canListStaff: boolean;
@@ -191,7 +193,7 @@ export function WorkBoard(props: {
   const composingRef = useRef(false);
   const lastSentRef = useRef({ body: "", at: 0 });
   const [careNote, setCareNote] = useState("");
-  const [promoFor, setPromoFor] = useState<string | null>(null);
+  const [promo, setPromo] = useState<{ customerId: string; points: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -435,21 +437,43 @@ export function WorkBoard(props: {
     }
   }
 
-  async function markPromotion(customerId: string) {
+  async function markPromotion(customerId: string, points: number) {
     setBusy(true);
     setError(null);
     try {
       await api(`/api/v1/vip-customers/${customerId}/care-labels`, {
         method: "POST",
-        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi" },
+        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi", points },
       });
-      setPromoFor(customerId);
+      setPromo({ customerId, points });
       toastOk(tr("Đã ghi nhận khuyến mãi.", "已记录已领优惠。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không ghi được đã nhận khuyến mãi", "无法记录已领优惠"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
+      throw problem;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearPromotion(customerId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/v1/vip-customers/${customerId}/care-labels`, {
+        method: "POST",
+        body: { label: "da_nhan_khuyen_mai", note: "Gỡ khuyến mãi", clear: true },
+      });
+      setPromo(null);
+      toastOk(tr("Đã gỡ thẻ khuyến mãi.", "已移除优惠标记。"));
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gỡ được thẻ khuyến mãi", "无法移除优惠标记"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+      throw problem;
     } finally {
       setBusy(false);
     }
@@ -793,6 +817,27 @@ export function WorkBoard(props: {
     }
   }
 
+  useEffect(() => {
+    const customerId = detail?.member?.id;
+    if (!customerId) {
+      setPromo(null);
+      return;
+    }
+    let ignore = false;
+    void api<{ items: { label: string; points: number | null }[] }>(`/api/v1/vip-customers/${customerId}/care-labels?limit=20`)
+      .then((list) => {
+        if (ignore) {
+          return;
+        }
+        const hit = list.items.find((item) => item.label === "da_nhan_khuyen_mai");
+        setPromo(hit ? { customerId, points: hit.points ?? null } : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      ignore = true;
+    };
+  }, [detail?.member?.id]);
+
   const columns: TableColumnsType<TaskRow> = [
     ...(oversight ? [{ title: tr("Nhân viên", "员工"), dataIndex: "assignee_name", width: 160, ellipsis: true, render: (value: string | null) => value || "—" } satisfies TableColumnsType<TaskRow>[number]] : []),
     ...(oversight ? [{ title: tr("Đài", "站点"), width: 120, render: (_, row) => (row.member?.site ? <StationMark code={row.member.site} logos={logos} /> : "—") } satisfies TableColumnsType<TaskRow>[number]] : []),
@@ -811,6 +856,8 @@ export function WorkBoard(props: {
   const canMove = Boolean(props.canTransfer && open && (props.scope === "team" || props.canListStaff));
   const canGive = Boolean(detail?.status === "QUEUED" && props.canCancel && (props.scope === "team" || props.canListStaff));
   const canPull = Boolean(canMove && props.scope === "team" && detail && detail.assignee_user_id !== props.selfId);
+  const promoForMember = promo && detail?.member?.id === promo.customerId ? promo : null;
+  const showPromo = Boolean(detail?.member?.id && (canHandle || props.canEditPromotion));
 
   useEffect(() => {
     if (!chatLayout) {
@@ -974,7 +1021,7 @@ export function WorkBoard(props: {
                         {pending ? <span className="chat-unread">{pending.count}</span> : <time>{shortTime(when)}</time>}
                       </span>
                       <span className="chat-list__preview">{pending?.body || row.last_message?.body || tr("Chưa có tin", "暂无消息")}</span>
-                      <ChatFacts site={row.member?.site} channel={row.channel} assignee={row.assignee_name} status={row.status} hold={row.hold} logos={logos} oversight={oversight} clientIp={row.client_ip} clientCountry={row.client_country} />
+                      <ChatFacts site={row.member?.site} channel={row.channel} assignee={row.assignee_name} status={row.status} hold={row.hold} logos={logos} oversight={oversight} />
                     </span>
                   </button>
                   <button
@@ -1016,17 +1063,16 @@ export function WorkBoard(props: {
                     <Button size="small" onClick={() => openDockChat(detail, true)}>
                       {tr("Cửa sổ", "窗口")}
                     </Button>
-                    {canHandle && detail.member?.id ? (
-                      <Popconfirm
-                        title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
-                        okText={tr("Ghi nhận", "记录")}
-                        cancelText={tr("Không", "取消")}
-                        onConfirm={() => void markPromotion(detail.member?.id ?? "")}
-                      >
-                        <Button size="small" disabled={busy || promoFor === detail.member.id}>
-                          {promoFor === detail.member.id ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
-                        </Button>
-                      </Popconfirm>
+                    {showPromo && detail.member?.id ? (
+                      <PromotionButton
+                        size="small"
+                        recorded={Boolean(promoForMember)}
+                        points={promoForMember?.points ?? null}
+                        canEdit={Boolean(props.canEditPromotion)}
+                        busy={busy}
+                        onSave={(points) => markPromotion(detail.member?.id ?? "", points)}
+                        onClear={() => clearPromotion(detail.member?.id ?? "")}
+                      />
                     ) : null}
                     {canHandle && open
                       ? nextStatuses.map((next) => (
@@ -1204,17 +1250,15 @@ export function WorkBoard(props: {
                   <Button type="primary" htmlType="submit" loading={busy} disabled={reply.trim().length === 0}>
                     {tr("Gửi", "发送")}
                   </Button>
-                  {detail.member?.id ? (
-                    <Popconfirm
-                      title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
-                      okText={tr("Ghi nhận", "记录")}
-                      cancelText={tr("Không", "取消")}
-                      onConfirm={() => void markPromotion(detail.member?.id ?? "")}
-                    >
-                      <Button disabled={busy || promoFor === detail.member.id}>
-                        {promoFor === detail.member.id ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
-                      </Button>
-                    </Popconfirm>
+                  {showPromo && detail.member?.id ? (
+                    <PromotionButton
+                      recorded={Boolean(promoForMember)}
+                      points={promoForMember?.points ?? null}
+                      canEdit={Boolean(props.canEditPromotion)}
+                      busy={busy}
+                      onSave={(points) => markPromotion(detail.member?.id ?? "", points)}
+                      onClear={() => clearPromotion(detail.member?.id ?? "")}
+                    />
                   ) : null}
                   {nextStatuses.map((next) => (
                     <Button key={next} disabled={busy} onClick={() => void changeStatus(next)}>

@@ -3304,6 +3304,23 @@ html button.leave-dot.leave-dot--blocked {
   }
 }
 
+.promo-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 220px;
+}
+
+.promo-pop p {
+  margin: 0;
+}
+
+.promo-pop__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .login-orb-1,
   .login-orb-2,

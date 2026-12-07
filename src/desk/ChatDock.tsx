@@ -11,6 +11,7 @@ import { StagedPhoto } from "./stagedPhoto.tsx";
 import { showReadMark } from "../readMark.ts";
 import { useTr } from "./language.tsx";
 import { toastFail, toastOk } from "../toast.tsx";
+import { PromotionButton } from "./PromotionButton.tsx";
 
 const OPEN_STATUS = new Set(["ASSIGNED", "IN_PROGRESS", "WAITING_CUSTOMER"]);
 
@@ -73,13 +74,14 @@ export function ChatDock(props: {
   scope: "own" | "staff" | "team";
   canUpdate: boolean;
   canManageAny: boolean;
+  canEditPromotion: boolean;
   selfId: string;
   onUnauthorized: () => void;
   onMfaSetup: () => void;
 }) {
   const tr = useTr();
   const windows = useChatDock();
-  const [promo, setPromo] = useState<Record<string, boolean>>({});
+  const [promo, setPromo] = useState<Record<string, { points: number | null }>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Record<string, { file: File; url: string }>>({});
   const pageRef = useRef(props.page);
@@ -121,6 +123,34 @@ export function ChatDock(props: {
       onRefresh: () => undefined,
     });
   }, []);
+
+  const memberKey = windows.map((item) => item.task.member?.id ?? "").join("|");
+  useEffect(() => {
+    const ids = [...new Set(memberKey.split("|").filter(Boolean))];
+    let ignore = false;
+    for (const id of ids) {
+      void api<{ items: { label: string; points: number | null }[] }>(`/api/v1/vip-customers/${id}/care-labels?limit=20`)
+        .then((list) => {
+          if (ignore) {
+            return;
+          }
+          const hit = list.items.find((item) => item.label === "da_nhan_khuyen_mai");
+          setPromo((current) => {
+            const next = { ...current };
+            if (hit) {
+              next[id] = { points: hit.points ?? null };
+            } else {
+              delete next[id];
+            }
+            return next;
+          });
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      ignore = true;
+    };
+  }, [memberKey]);
 
   if (windows.length === 0) {
     return null;
@@ -203,7 +233,7 @@ export function ChatDock(props: {
     });
   }
 
-  async function markPromotion(task: DockTask) {
+  async function markPromotion(task: DockTask, points: number) {
     const customerId = task.member?.id;
     if (!customerId || busyId) {
       return;
@@ -212,12 +242,38 @@ export function ChatDock(props: {
     try {
       await api(`/api/v1/vip-customers/${customerId}/care-labels`, {
         method: "POST",
-        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi" },
+        body: { label: "da_nhan_khuyen_mai", note: "Đã nhận khuyến mãi", points },
       });
-      setPromo((current) => ({ ...current, [customerId]: true }));
+      setPromo((current) => ({ ...current, [customerId]: { points } }));
       toastOk(tr("Đã ghi nhận khuyến mãi.", "已记录已领优惠。"));
     } catch (caught) {
       fail(task.id, caught);
+      throw caught;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function clearPromotion(task: DockTask) {
+    const customerId = task.member?.id;
+    if (!customerId || busyId) {
+      return;
+    }
+    setBusyId(task.id);
+    try {
+      await api(`/api/v1/vip-customers/${customerId}/care-labels`, {
+        method: "POST",
+        body: { label: "da_nhan_khuyen_mai", note: "Gỡ khuyến mãi", clear: true },
+      });
+      setPromo((current) => {
+        const next = { ...current };
+        delete next[customerId];
+        return next;
+      });
+      toastOk(tr("Đã gỡ thẻ khuyến mãi.", "已移除优惠标记。"));
+    } catch (caught) {
+      fail(task.id, caught);
+      throw caught;
     } finally {
       setBusyId(null);
     }
@@ -368,19 +424,18 @@ export function ChatDock(props: {
                 </button>
               </div>
             </header>
-            {canHandle && (nextStatuses.length > 0 || chat.task.member?.id) ? (
+            {(canHandle && nextStatuses.length > 0) || ((canHandle || props.canEditPromotion) && chat.task.member?.id) ? (
               <div className="chat-dock__actions">
-                {chat.task.member?.id ? (
-                  <Popconfirm
-                    title={tr("Ghi nhận hội viên đã nhận khuyến mãi?", "确认会员已领取优惠？")}
-                    okText={tr("Ghi nhận", "记录")}
-                    cancelText={tr("Không", "取消")}
-                    onConfirm={() => void markPromotion(chat.task)}
-                  >
-                    <Button size="small" disabled={busyId === chat.task.id || promo[chat.task.member.id]}>
-                      {promo[chat.task.member.id] ? tr("Đã ghi nhận", "已记录") : tr("Đã nhận khuyến mãi", "已领优惠")}
-                    </Button>
-                  </Popconfirm>
+                {(canHandle || props.canEditPromotion) && chat.task.member?.id ? (
+                  <PromotionButton
+                    size="small"
+                    recorded={Boolean(promo[chat.task.member.id])}
+                    points={promo[chat.task.member.id]?.points ?? null}
+                    canEdit={props.canEditPromotion}
+                    busy={busyId === chat.task.id}
+                    onSave={(points) => markPromotion(chat.task, points)}
+                    onClear={() => clearPromotion(chat.task)}
+                  />
                 ) : null}
                 {nextStatuses.map((status) => (
                   <Button key={status} size="small" disabled={busyId === chat.task.id} onClick={() => void setStatus(chat.task.id, chat.task.version, status)}>
