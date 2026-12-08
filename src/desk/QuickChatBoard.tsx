@@ -1,5 +1,5 @@
 import { EyeOutlined, ExportOutlined } from "@ant-design/icons";
-import { Button, Drawer, Input, Table, Typography } from "antd";
+import { Drawer, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
@@ -9,15 +9,15 @@ import { ListPager } from "./pager.tsx";
 import { openDockChat } from "./chatDock.ts";
 
 type QuickRow = {
-  task_id: string;
+  task_id: string | null;
   account: string;
   site: string | null;
-  assigned_at: string;
+  assigned_at: string | null;
   customer_body: string | null;
   customer_at: string | null;
-  agent_body: string;
-  agent_at: string;
-  wait_seconds: number;
+  agent_body: string | null;
+  agent_at: string | null;
+  wait_seconds: number | null;
 };
 
 type QuickMessage = {
@@ -80,13 +80,18 @@ function waitLabel(seconds: number): string {
   return `${secs}s`;
 }
 
-export function QuickChatBoard(props: { onUnauthorized: () => void; onMfaSetup: () => void }) {
+export function QuickChatBoard(props: {
+  onUnauthorized: () => void;
+  onMfaSetup: () => void;
+  label: string;
+  userId: string;
+  from?: string;
+  to?: string;
+}) {
   const tr = useTr();
   const [items, setItems] = useState<QuickRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [draft, setDraft] = useState("");
-  const [account, setAccount] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
@@ -111,10 +116,21 @@ export function QuickChatBoard(props: { onUnauthorized: () => void; onMfaSetup: 
     let alive = true;
     setLoading(true);
     const query = new URLSearchParams({ page: String(page) });
-    if (account) {
-      query.set("account", account);
+    if (props.label) {
+      query.set("label", props.label);
     }
-    api<Listed>(`/api/v1/admin/chat-history?${query.toString()}`)
+    if (props.userId) {
+      query.set("user_id", props.userId);
+    }
+    if (props.from && props.to) {
+      if (props.from === props.to) {
+        query.set("day", props.from);
+      } else {
+        query.set("from", props.from);
+        query.set("to", props.to);
+      }
+    }
+    api<Listed>(`/api/v1/care/history/chats?${query.toString()}`)
       .then((result) => {
         if (!alive) {
           return;
@@ -140,10 +156,13 @@ export function QuickChatBoard(props: { onUnauthorized: () => void; onMfaSetup: 
     return () => {
       alive = false;
     };
-  }, [account, failAuth, page, tr]);
+  }, [failAuth, page, props.from, props.label, props.to, props.userId, tr]);
 
   const openOne = useCallback(
-    async (taskId: string, mode: "preview" | "dock") => {
+    async (taskId: string | null, mode: "preview" | "dock") => {
+      if (!taskId) {
+        return;
+      }
       setOpening(taskId);
       try {
         const detail = await api<QuickDetail>(`/api/v1/admin/chat-history/${taskId}`);
@@ -191,7 +210,7 @@ export function QuickChatBoard(props: { onUnauthorized: () => void; onMfaSetup: 
       width: 120,
       render: (_value, row) => (
         <div className="quick-chat__wait">
-          <strong>{waitLabel(row.wait_seconds)}</strong>
+          <strong>{row.wait_seconds == null ? "—" : waitLabel(row.wait_seconds)}</strong>
           <span>{tr("Tính từ Phân công", "从分配起算")}</span>
         </div>
       ),
@@ -211,11 +230,11 @@ export function QuickChatBoard(props: { onUnauthorized: () => void; onMfaSetup: 
     {
       title: tr("Nhân viên", "客服"),
       render: (_value, row) => {
-        const when = vnParts(row.agent_at);
+        const when = row.agent_at ? vnParts(row.agent_at) : null;
         return (
           <div className="quick-chat__cell">
             <p>{row.agent_body || "—"}</p>
-            <time>{when.clock} {when.date}</time>
+            {when ? <time>{when.clock} {when.date}</time> : null}
           </div>
         );
       },
@@ -224,7 +243,10 @@ export function QuickChatBoard(props: { onUnauthorized: () => void; onMfaSetup: 
       title: tr("Phân công", "分配"),
       width: 120,
       render: (_value, row) => {
-        const when = vnParts(row.assigned_at);
+        const when = row.assigned_at ? vnParts(row.assigned_at) : null;
+        if (!when) {
+          return "—";
+        }
         return (
           <div className="quick-chat__stamp">
             <strong>{when.clock}</strong>
@@ -238,6 +260,9 @@ export function QuickChatBoard(props: { onUnauthorized: () => void; onMfaSetup: 
       width: 96,
       render: (_value, row) => {
         const busy = opening === row.task_id;
+        if (!row.task_id) {
+          return "—";
+        }
         return (
           <div className="quick-chat__actions">
             <button type="button" className="quick-chat__eye" disabled={busy} aria-label={tr("Xem chat nhanh", "快速查看")} onClick={() => void openOne(row.task_id, "preview")}>
@@ -254,45 +279,18 @@ export function QuickChatBoard(props: { onUnauthorized: () => void; onMfaSetup: 
 
   return (
     <section className="quick-chat">
-      <div className="quick-chat__head">
-        <div>
-          <Typography.Title level={4}>{tr("Xem chat nhanh", "快速查看聊天")}</Typography.Title>
-          <Typography.Text type="secondary">
-            {tr("Câu trả lời đầu tiên sau khi phân công, 31 ngày gần nhất.", "分配后的第一条回复，最近 31 天。")}
-          </Typography.Text>
-        </div>
-        <div className="filter-bar__fields">
-          <Input
-            allowClear
-            placeholder={tr("Tên tài khoản", "账号")}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onPressEnter={() => {
-              setPage(1);
-              setAccount(draft.trim());
-            }}
-            style={{ width: 200 }}
-          />
-          <Button
-            type="primary"
-            onClick={() => {
-              setPage(1);
-              setAccount(draft.trim());
-            }}
-          >
-            {tr("Tìm", "搜索")}
-          </Button>
-        </div>
-      </div>
+      <Typography.Text type="secondary">
+        {tr("Hội thoại của đúng danh sách đang lọc.", "当前筛选名单中的会话。")}
+      </Typography.Text>
       {error ? <ErrorAlert error={error} /> : null}
       <Table
         className="quick-chat__table"
-        rowKey="task_id"
+        rowKey="account"
         columns={columns}
         dataSource={items}
         loading={loading}
         pagination={false}
-        locale={{ emptyText: account ? tr("Không có hội thoại khớp tài khoản này.", "没有匹配该账号的会话。") : tr("Chưa có hội thoại đã trả lời.", "还没有已回复的会话。") }}
+        locale={{ emptyText: tr("Danh sách đang lọc chưa có hội viên.", "当前筛选没有会员。") }}
         scroll={{ x: 860 }}
       />
       <ListPager page={page} total={total} disabled={loading} onChange={setPage} />

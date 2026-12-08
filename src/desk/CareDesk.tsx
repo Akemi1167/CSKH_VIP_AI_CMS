@@ -1,5 +1,5 @@
-import { DownloadOutlined } from "@ant-design/icons";
-import { Button, DatePicker, Segmented, Select, Table, Typography } from "antd";
+import { DownloadOutlined, MessageOutlined } from "@ant-design/icons";
+import { Button, DatePicker, Drawer, Segmented, Select, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
@@ -11,6 +11,7 @@ import { formatPoints } from "./PromotionButton.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager, clientPagination } from "./pager.tsx";
+import { QuickChatBoard } from "./QuickChatBoard.tsx";
 
 type Reminder = { id: string; customer_ref: string; site: string | null; due_on: string };
 type HistoryItem = {
@@ -272,6 +273,7 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
   const span = spanOf(mode, day, range);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
+  const [quick, setQuick] = useState(false);
 
   const failAuth = useCallback(
     (caught: ApiError) => {
@@ -390,9 +392,14 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
           </Typography.Title>
           <Typography.Text type="secondary">{tr("Nhãn chăm sóc mới nhất. Người có quyền xem hội viên thấy mọi người; còn lại chỉ thấy việc của mình.", "最新关怀标签。可查看会员的人能看到全部，其他人只看到自己的工作。")}</Typography.Text>
         </div>
-        <Button icon={<DownloadOutlined />} loading={exporting} onClick={() => void download()}>
-          {tr("Tải về", "下载")}
-        </Button>
+        <div className="filter-bar__fields">
+          <Button icon={<MessageOutlined />} onClick={() => setQuick(true)}>
+            {tr("Xem chat nhanh", "快速查看聊天")}
+          </Button>
+          <Button icon={<DownloadOutlined />} loading={exporting} onClick={() => void download()}>
+            {tr("Tải về", "下载")}
+          </Button>
+        </div>
       </div>
       <div className="filter-bar">
         <div className="filter-bar__fields">
@@ -422,16 +429,33 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
       {error ? <ErrorAlert error={error} /> : null}
       <HistoryTable loading={loading} items={items} emptyText={tr("Chưa có lịch sử.", "还没有记录。")} paged />
       <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
+      <Drawer
+        title={tr("Xem chat nhanh", "快速查看聊天")}
+        open={quick}
+        width={1080}
+        destroyOnHidden
+        onClose={() => setQuick(false)}
+      >
+        {quick ? (
+          <QuickChatBoard
+            key={`${label}|${staffId}|${span?.from ?? ""}|${span?.to ?? ""}`}
+            onUnauthorized={props.onUnauthorized}
+            onMfaSetup={props.onMfaSetup}
+            label={label}
+            userId={props.canPickStaff ? staffId : ""}
+            from={span?.from}
+            to={span?.to}
+          />
+        ) : null}
+      </Drawer>
     </section>
   );
 }
 
 export function PersonalReportBoard(props: { onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
-  const [mode, setMode] = useState<DateMode>("day");
-  const [day, setDay] = useState<Dayjs>(dayjs(vietnamToday()));
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs(vietnamToday()), dayjs(vietnamToday())]);
-  const span = spanOf(mode, day, range);
+  const span = { from: range[0].format("YYYY-MM-DD"), to: range[1].format("YYYY-MM-DD") };
   const [report, setReport] = useState<Personal | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
@@ -503,15 +527,16 @@ export function PersonalReportBoard(props: { onUnauthorized: () => void; onMfaSe
       </div>
       <div className="filter-bar">
         <div className="filter-bar__fields">
-          <CareDates
-            allowAll={false}
-            mode={mode}
-            day={day}
-            range={range}
-            onMode={setMode}
-            onDay={setDay}
-            onRange={setRange}
+          <DatePicker.RangePicker
+            value={range}
+            allowClear={false}
+            onChange={(value) => {
+              if (value?.[0] && value[1]) {
+                setRange([value[0], value[1]]);
+              }
+            }}
           />
+          <Typography.Text type="secondary">{tr("Tối đa 31 ngày, giờ Việt Nam.", "最多 31 天，越南时间。")}</Typography.Text>
         </div>
       </div>
       {error ? <ErrorAlert error={error} /> : null}

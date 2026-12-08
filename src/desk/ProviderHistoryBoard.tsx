@@ -8,7 +8,6 @@ import { Flash } from "../toast.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { useDeskLang, useTr } from "./language.tsx";
 import { ListPager, clientPagination } from "./pager.tsx";
-import { QuickChatBoard } from "./QuickChatBoard.tsx";
 
 type Channel = "sms" | "ai_voice";
 
@@ -214,13 +213,9 @@ export function ProviderHistoryBoard(props: {
         ) : null}
       </div>
       {props.channel === "sms" ? (
-        <>
-          <QuickChatBoard onUnauthorized={props.onUnauthorized} onMfaSetup={props.onMfaSetup} />
-          <Typography.Title level={4}>{tr("Nhật ký gửi", "发送记录")}</Typography.Title>
-          <p className="page-note" style={{ marginTop: 0 }}>
-            {tr("Lấy 7 ngày gần nhất. Số được che. Không lưu nội dung tin.", "取最近 7 天。号码已掩码。不保存短信内容。")}
-          </p>
-        </>
+        <p className="page-note" style={{ marginTop: 0 }}>
+          {tr("Lấy 7 ngày gần nhất. Số được che. Không lưu nội dung tin.", "取最近 7 天。号码已掩码。不保存短信内容。")}
+        </p>
       ) : null}
       {error ? <ErrorAlert error={error} /> : null}
       {props.channel === "sms" ? (
