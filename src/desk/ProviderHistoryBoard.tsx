@@ -8,6 +8,7 @@ import { Flash } from "../toast.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { useDeskLang, useTr } from "./language.tsx";
 import { ListPager, clientPagination } from "./pager.tsx";
+import { QuickChatBoard } from "./QuickChatBoard.tsx";
 
 type Channel = "sms" | "ai_voice";
 
@@ -101,9 +102,9 @@ export function ProviderHistoryBoard(props: {
       if (filters.phone.trim()) {
         params.set("phone", filters.phone.trim());
       }
-      if (filters.account.trim()) {
-        params.set("account", filters.account.trim());
-      }
+    }
+    if (filters.account.trim()) {
+      params.set("account", filters.account.trim());
     }
     params.set("page", String(pageRef.current));
     const result = await api<{ items: HistoryItem[]; total?: number }>(`/api/v1/admin/laaffic/history?${params.toString()}`);
@@ -177,6 +178,7 @@ export function ProviderHistoryBoard(props: {
 
   const smsColumns: TableColumnsType<HistoryItem> = [
     { title: tr("Lúc", "时间"), dataIndex: "happened_at", width: 160, render: (value: string | null) => stamp(value) },
+    { title: tr("Tài khoản", "账号"), width: 160, ellipsis: true, render: (_value, row) => row.game_account || "—" },
     { title: tr("Số", "号码"), dataIndex: "phone_mask", width: 140 },
     { title: tr("Trạng thái", "状态"), dataIndex: "status_label", width: 140, render: (value: string) => providerStatus(value, tr) },
     { title: tr("Mã Laaffic", "Laaffic 编号"), dataIndex: "provider_ref", ellipsis: true },
@@ -212,11 +214,41 @@ export function ProviderHistoryBoard(props: {
         ) : null}
       </div>
       {props.channel === "sms" ? (
-        <p className="page-note" style={{ marginTop: 0 }}>
-          {tr("Lấy 7 ngày gần nhất. Số được che. Không lưu nội dung tin.", "取最近 7 天。号码已掩码。不保存短信内容。")}
-        </p>
+        <>
+          <QuickChatBoard onUnauthorized={props.onUnauthorized} onMfaSetup={props.onMfaSetup} />
+          <Typography.Title level={4}>{tr("Nhật ký gửi", "发送记录")}</Typography.Title>
+          <p className="page-note" style={{ marginTop: 0 }}>
+            {tr("Lấy 7 ngày gần nhất. Số được che. Không lưu nội dung tin.", "取最近 7 天。号码已掩码。不保存短信内容。")}
+          </p>
+        </>
       ) : null}
       {error ? <ErrorAlert error={error} /> : null}
+      {props.channel === "sms" ? (
+        <div className="filter-bar">
+          <div className="filter-bar__fields">
+            <Input
+              allowClear
+              placeholder={tr("Tên tài khoản", "账号")}
+              value={draft.account}
+              onChange={(event) => setDraft({ ...draft, account: event.target.value })}
+              onPressEnter={() => { setPage(1); setFilters(draft); }}
+              style={{ width: 220 }}
+            />
+            <Button type="primary" onClick={() => { setPage(1); setFilters(draft); }}>
+              {tr("Tìm", "搜索")}
+            </Button>
+            <Button
+              onClick={() => {
+                setDraft(EMPTY_FILTER);
+                setPage(1);
+                setFilters(EMPTY_FILTER);
+              }}
+            >
+              {tr("Xóa lọc", "清除筛选")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {props.channel === "ai_voice" ? (
         <div className="filter-bar">
           <div className="filter-bar__fields">
@@ -261,7 +293,7 @@ export function ProviderHistoryBoard(props: {
       ) : null}
       <Flash text={notice} />
       {props.channel === "sms" ? (
-        <Table rowKey="provider_ref" size="middle" columns={smsColumns} dataSource={items} loading={loading} pagination={false} locale={{ emptyText: tr("Chưa có lịch sử. Bấm đồng bộ để lấy từ Laaffic.", "还没有记录。点同步从 Laaffic 获取。") }} />
+        <Table rowKey="provider_ref" size="middle" columns={smsColumns} dataSource={items} loading={loading} pagination={false} locale={{ emptyText: filters.account.trim() ? tr("Không có tin khớp tài khoản này.", "没有符合该账号的短信。") : tr("Chưa có lịch sử. Bấm đồng bộ để lấy từ Laaffic.", "还没有记录。点同步从 Laaffic 获取。") }} />
       ) : (
         <>
           {loading && tasks.length === 0 ? (

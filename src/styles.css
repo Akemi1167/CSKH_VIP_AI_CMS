@@ -2063,6 +2063,23 @@ a {
   line-height: 1.45;
 }
 
+.log-reason__facts {
+  margin: 4px 0 0;
+  color: var(--c-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.log-person p {
+  margin: 0;
+}
+
+.log-person__login {
+  margin-top: 2px;
+  color: var(--c-muted);
+  font-size: 11px;
+}
+
 .log-reason__path {
   margin: 6px 0 0;
   color: var(--c-muted);
@@ -3319,6 +3336,111 @@ html button.leave-dot.leave-dot--blocked {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.quick-chat {
+  margin-bottom: 28px;
+}
+
+.quick-chat__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.quick-chat__head h4 {
+  margin-bottom: 0;
+}
+
+.quick-chat__account {
+  display: block;
+  max-width: 96px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.quick-chat__wait strong,
+.quick-chat__stamp strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+
+.quick-chat__wait strong {
+  color: var(--c-danger);
+}
+
+.quick-chat__wait span,
+.quick-chat__cell time,
+.quick-chat__stamp span {
+  display: block;
+  margin-top: 2px;
+  color: var(--c-subtle);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.quick-chat__cell p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.quick-chat__table .ant-table-cell {
+  vertical-align: top;
+}
+
+.quick-chat__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.quick-chat__eye,
+.quick-chat__jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.quick-chat__eye {
+  color: #93c5fd;
+  background: #1e3a5f;
+}
+
+.quick-chat__jump {
+  color: #fdba74;
+  background: #3f2a1a;
+}
+
+.quick-chat__eye:disabled,
+.quick-chat__jump:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+html[data-theme="light"] .quick-chat__eye {
+  color: #2563eb;
+  background: #dbeafe;
+}
+
+html[data-theme="light"] .quick-chat__jump {
+  color: #ea580c;
+  background: #ffedd5;
+}
+
+.quick-chat__thread {
+  min-height: 240px;
 }
 
 @media (prefers-reduced-motion: reduce) {

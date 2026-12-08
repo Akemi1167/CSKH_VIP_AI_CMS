@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { useTr } from "./language.tsx";
 import { careLabelName, formatStamp } from "../copy.ts";
-import type { AuditEvent, Page, Staff, SystemLog } from "../types.ts";
+import type { AuditEvent, AuditSubject, Page, Staff, SystemLog } from "../types.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { ListPager } from "./pager.tsx";
 
@@ -146,16 +146,23 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
       title: tr("Người", "人员"),
       width: 160,
       ellipsis: true,
-      render: (_, row) => (row.actor_username ? (namesByUsername.get(row.actor_username) ?? row.actor_username) : tr("Hệ thống", "系统")),
+      render: (_, row) => {
+        if (!row.actor_username) {
+          return tr("Hệ thống", "系统");
+        }
+        const name = namesByUsername.get(row.actor_username) ?? row.actor_username;
+        return (
+          <div className="log-person">
+            <p>{name}</p>
+            {name !== row.actor_username ? <p className="log-person__login">{row.actor_username}</p> : null}
+          </div>
+        );
+      },
     },
     {
       title: tr("Nội dung", "内容"),
       render: (_, row) => (
-        <LogReason
-          failed={row.outcome === "failure"}
-          title={describeAudit(row, names, tr)}
-          code={AUDIT_FILTERS.some((item) => item.value === row.action) ? row.action : null}
-        />
+        <LogReason failed={row.outcome === "failure"} title={describeAudit(row, names, tr)} facts={auditFacts(row, tr)} />
       ),
     },
     {
@@ -213,7 +220,9 @@ export function JournalBoard(props: { canListStaff: boolean; onUnauthorized: () 
           <Typography.Title level={3} className="page-header__title">
             {tr("Nhật ký", "日志")}
           </Typography.Title>
-          <Typography.Text type="secondary">{tr("Mỗi dòng là một việc vừa xảy ra. Không có mật khẩu hay nội dung tin nhắn.", "每一行是刚发生的一件事。不含密码或消息内容。")}</Typography.Text>
+          <Typography.Text type="secondary">
+            {tr("Mỗi dòng ghi ai làm gì, với tài khoản và đài nào. Không có mật khẩu hay nội dung tin nhắn.", "每一行写明谁做了什么、哪个账号和站点。不含密码或消息内容。")}
+          </Typography.Text>
         </div>
       </div>
       <div className="filter-bar">
@@ -502,6 +511,9 @@ function describeAudit(row: AuditEvent, names: Map<string, string>, tr: Tr): str
   if (row.action === "task.reopen") {
     return tr("Mở lại hội thoại Telegram đã đóng.", "重新打开已关闭的 Telegram 会话。");
   }
+  if (row.action === "task.verify_claim" || row.action === "task.verify_account" || row.action === "task.verify_reject") {
+    return verifySentence(row, tr);
+  }
   if (row.action === "task.assign" || row.action === "task.transfer") {
     const whoVi = text(summary.to_user_id) ? (names.get(text(summary.to_user_id)) ?? "một nhân viên") : "một nhân viên";
     const whoZh = text(summary.to_user_id) ? (names.get(text(summary.to_user_id)) ?? "一名员工") : "一名员工";
@@ -747,11 +759,12 @@ function describeLog(row: SystemLog, tr: Tr): string {
   return row.message || row.event;
 }
 
-function LogReason(props: { failed: boolean; title: string; method?: string | null; path?: string | null; status?: number | null; ip?: string | null; code?: string | null }) {
+function LogReason(props: { failed: boolean; title: string; facts?: string | null; method?: string | null; path?: string | null; status?: number | null; ip?: string | null; code?: string | null }) {
   const method = props.method?.toLowerCase() ?? "";
   return (
     <div className={props.failed ? "log-reason log-reason--fail" : "log-reason"}>
       <p className="log-reason__title">{props.title}</p>
+      {props.facts ? <p className="log-reason__facts">{props.facts}</p> : null}
       {props.path ? (
         <p className="log-reason__path">
           <LogPath path={props.path} />
@@ -870,26 +883,36 @@ function logTurns(value: unknown, tr: Tr): Array<{ role: string; text: string; a
   });
 }
 
+const SHOWN_KEYS = new Set(["game_account", "attempted_account", "site", "station", "channel", "reason", "ip", "username", "status", "customer_ref"]);
+
 function AuditDetail(props: { row: AuditEvent; names: Map<string, string> }) {
   const tr = useTr();
   const failed = props.row.outcome === "failure";
-  const extra = plainRows(props.row.summary, tr);
+  const about = auditAbout(props.row);
+  const hidden = Object.fromEntries(Object.entries(props.row.summary).filter(([key]) => !SHOWN_KEYS.has(key)));
+  const extra = plainRows(hidden, tr);
+  const person = props.row.actor_username || tr("Hệ thống", "系统");
   return (
     <div className="log-view">
       <section className={failed ? "log-sheet log-sheet--fail" : "log-sheet"}>
         <div className="log-reason__badges">
           <Tag color={failed ? "red" : "green"}>{failed ? tr("Thất bại", "失败") : tr("Thành công", "成功")}</Tag>
-          <span className="log-code">{props.row.action}</span>
         </div>
         <p className="log-sheet__title">{describeAudit(props.row, props.names, tr)}</p>
+        {auditFacts(props.row, tr) ? <p className="log-reason__facts">{auditFacts(props.row, tr)}</p> : null}
       </section>
       <section className="log-panel">
         <h3>{tr("Thông tin", "信息")}</h3>
         <div className="log-detail">
           <Field label={tr("Thời điểm", "时间")} value={formatStamp(props.row.created_at)} />
-          <Field label={tr("Người", "人员")} value={props.row.actor_username || tr("Hệ thống", "系统")} />
-          <Field label={tr("Đối tượng", "对象")} value={props.row.entity} />
-          <Field label={tr("Mã yêu cầu", "请求编号")} value={props.row.request_id} mono />
+          <Field label={tr("Người", "人员")} value={person} />
+          {about.account ? <Field label={tr("Tài khoản", "账号")} value={about.account} /> : null}
+          {about.site ? <Field label={tr("Đài", "站点")} value={about.site} /> : null}
+          {channelLabel(about.channel, tr) ? <Field label={tr("Kênh", "渠道")} value={channelLabel(about.channel, tr)} /> : null}
+          {verifyReason(about.reason, tr) ? <Field label={tr("Việc xác minh", "验证事项")} value={verifyReason(about.reason, tr)} /> : null}
+          {taskStatusLabel(about.status, tr) ? <Field label={tr("Trạng thái hội thoại", "会话状态")} value={taskStatusLabel(about.status, tr)} /> : null}
+          {about.ip ? <Field label="IP" value={about.ip} mono /> : null}
+          <Field label={tr("Mã việc", "事项编号")} value={props.row.action} mono />
         </div>
       </section>
       {extra.length > 0 ? (
@@ -968,6 +991,87 @@ function LogDetail(props: { row: SystemLog }) {
       ) : null}
     </div>
   );
+}
+
+type AuditAbout = { account: string; site: string; channel: string; reason: string; ip: string; status: string };
+
+function auditAbout(row: AuditEvent): AuditAbout {
+  const summary = row.summary;
+  const subject: AuditSubject | null = row.subject ?? null;
+  return {
+    account: text(summary.game_account) || text(summary.attempted_account) || text(summary.username) || subject?.account || "",
+    site: text(summary.site) || text(summary.station) || subject?.site || "",
+    channel: text(summary.channel) || subject?.channel || "",
+    reason: text(summary.reason) || subject?.reason || "",
+    ip: text(summary.ip),
+    status: text(summary.status) || subject?.status || "",
+  };
+}
+
+function auditFacts(row: AuditEvent, tr: Tr): string {
+  const about = auditAbout(row);
+  const namedInTitle = row.action.startsWith("auth.") || row.action.startsWith("staff.") || row.action.startsWith("task.verify");
+  const parts: string[] = [];
+  if (about.account && !namedInTitle) {
+    parts.push(about.account);
+  }
+  if (about.site && !namedInTitle) {
+    parts.push(about.site);
+  }
+  const channel = channelLabel(about.channel, tr);
+  if (channel) {
+    parts.push(channel);
+  }
+  const reason = verifyReason(about.reason, tr);
+  if (reason) {
+    parts.push(reason);
+  }
+  if (about.ip && row.action.startsWith("auth.")) {
+    parts.push(`IP ${about.ip}`);
+  }
+  return parts.join(" · ");
+}
+
+function verifySentence(row: AuditEvent, tr: Tr): string {
+  const about = auditAbout(row);
+  const who = about.account;
+  const where = about.site;
+  if (row.action === "task.verify_account") {
+    return who && where ? tr(`Gắn tài khoản ${who} trên ${where} và chuyển đài.`, `绑定账号 ${who}（${where}）并转移站点。`) : tr("Gắn tài khoản và chuyển đài.", "绑定账号并转移站点。");
+  }
+  if (row.action === "task.verify_reject") {
+    return who ? tr(`Báo ${who} không thuộc danh sách khuyến mãi.`, `标记 ${who} 不属于优惠名单。`) : tr("Báo khách không thuộc danh sách khuyến mãi.", "标记客户不属于优惠名单。");
+  }
+  if (who && where) {
+    return tr(`Nhận hội thoại xác minh của ${who} trên ${where}.`, `领取 ${where} 的 ${who} 验证会话。`);
+  }
+  return who ? tr(`Nhận hội thoại xác minh của ${who}.`, `领取 ${who} 的验证会话。`) : tr("Nhận hội thoại xác minh.", "领取验证会话。");
+}
+
+function channelLabel(value: string, tr: Tr): string {
+  if (value === "web_chat" || value === "web") return "Web";
+  if (value === "telegram") return "Telegram";
+  if (value === "sms") return "SMS";
+  if (value === "ai_voice") return tr("Gọi AI", "AI 呼叫");
+  return value;
+}
+
+function verifyReason(value: string, tr: Tr): string {
+  if (value === "account_unknown") return tr("Tài khoản khách nhập không có trong hồ sơ", "客户填写的账号不在档案中");
+  if (value === "account_forgotten") return tr("Khách quên tài khoản", "客户忘记账号");
+  if (value === "web_direct") return tr("Khách vào chat trực tiếp, chưa có tài khoản", "客户直接进入聊天，还没有账号");
+  return "";
+}
+
+function taskStatusLabel(value: string, tr: Tr): string {
+  if (value === "QUEUED") return tr("Đang chờ", "排队中");
+  if (value === "ASSIGNED") return tr("Đã giao", "已分配");
+  if (value === "IN_PROGRESS") return tr("Đang xử lý", "处理中");
+  if (value === "WAITING_CUSTOMER") return tr("Chờ khách", "等待客户");
+  if (value === "COMPLETED") return tr("Đã xong", "已完成");
+  if (value === "active") return tr("Đang dùng", "使用中");
+  if (value === "disabled") return tr("Đã khóa", "已锁定");
+  return "";
 }
 
 function Field(props: { label: string; value: string | null | undefined; mono?: boolean }) {

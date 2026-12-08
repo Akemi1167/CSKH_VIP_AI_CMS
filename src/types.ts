@@ -122,6 +122,14 @@ export type ImportJob = {
   created_at: string;
 };
 
+export type AuditSubject = {
+  account: string | null;
+  site: string | null;
+  channel: string | null;
+  status: string | null;
+  reason: string | null;
+};
+
 export type AuditEvent = {
   id: string;
   actor_id: string | null;
@@ -132,6 +140,7 @@ export type AuditEvent = {
   request_id: string | null;
   outcome: string;
   summary: Record<string, unknown>;
+  subject?: AuditSubject | null;
   created_at: string;
 };
 

@@ -138,6 +138,8 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<BulkRow[]>([]);
+  const [accountDraft, setAccountDraft] = useState("");
+  const [account, setAccount] = useState("");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const pageRef = useRef(1);
@@ -160,11 +162,15 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
   );
 
   const load = useCallback(async () => {
-    const result = await api<{ items: BulkRow[]; total?: number }>(`/api/v1/admin/sms/bulk?page=${pageRef.current}`);
+    const params = new URLSearchParams({ page: String(pageRef.current) });
+    if (account.trim()) {
+      params.set("account", account.trim());
+    }
+    const result = await api<{ items: BulkRow[]; total?: number }>(`/api/v1/admin/sms/bulk?${params.toString()}`);
     setItems(result.items);
     setTotal(result.total ?? result.items.length);
     setError(null);
-  }, []);
+  }, [account]);
 
   useEffect(() => {
     let ignore = false;
@@ -341,6 +347,21 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
           </Button>
         </Form>
       ) : null}
+      <div className="filter-bar" style={{ marginTop: 16 }}>
+        <div className="filter-bar__fields">
+          <Input
+            allowClear
+            placeholder={tr("Tên tài khoản", "账号")}
+            value={accountDraft}
+            onChange={(event) => setAccountDraft(event.target.value)}
+            onPressEnter={() => { setPage(1); setAccount(accountDraft.trim()); }}
+            style={{ width: 220 }}
+          />
+          <Button type="primary" onClick={() => { setPage(1); setAccount(accountDraft.trim()); }}>
+            {tr("Tìm", "搜索")}
+          </Button>
+        </div>
+      </div>
       <Table
         style={{ marginTop: 16 }}
         rowKey={(row, index) => `${row.created_at ?? "row"}-${row.game_account ?? ""}-${row.phone_mask ?? ""}-${index ?? 0}`}
@@ -349,7 +370,7 @@ function BulkSms(props: { canSend: boolean; canImport: boolean; onUnauthorized: 
         dataSource={items}
         loading={loading}
         pagination={false}
-        locale={{ emptyText: tr("Chưa có tin hàng loạt.", "还没有群发记录。") }}
+        locale={{ emptyText: account.trim() ? tr("Không có tin khớp tài khoản này.", "没有符合该账号的短信。") : tr("Chưa có tin hàng loạt.", "还没有群发记录。") }}
       />
       <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
     </div>

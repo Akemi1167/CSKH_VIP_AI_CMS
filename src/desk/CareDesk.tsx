@@ -1,5 +1,5 @@
 import { DownloadOutlined } from "@ant-design/icons";
-import { Button, DatePicker, Select, Table, Typography } from "antd";
+import { Button, DatePicker, Segmented, Select, Table, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
@@ -25,7 +25,8 @@ type HistoryItem = {
   actor_name: string | null;
   created_at: string;
 };
-type Personal = { day: string; touched: number; callbacks: number; success: number };
+type Personal = { day: string; from?: string; to?: string; touched: number; callbacks: number; success: number };
+type DateMode = "all" | "day" | "range";
 
 const CONTACT_LABELS = new Set(["da_lien_he_lai", "hen_lien_he_lai"]);
 
@@ -265,6 +266,10 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
   const [exporting, setExporting] = useState(false);
   const [label, setLabel] = useState("");
   const [staffId, setStaffId] = useState("");
+  const [mode, setMode] = useState<DateMode>("all");
+  const [day, setDay] = useState<Dayjs>(dayjs(vietnamToday()));
+  const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs(vietnamToday()), dayjs(vietnamToday())]);
+  const span = spanOf(mode, day, range);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -308,7 +313,14 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    api<{ items: HistoryItem[]; total?: number }>(`/api/v1/care/history?${historyQuery(page, label, props.canPickStaff ? staffId : "")}`)
+    if (span && rangeTooLong(span.from, span.to)) {
+      setItems([]);
+      setTotal(0);
+      setLoading(false);
+      setError(new ApiError(400, "validation_error", tr("Khoảng thống kê tối đa 31 ngày", "统计范围最多 31 天"), ""));
+      return;
+    }
+    api<{ items: HistoryItem[]; total?: number }>(`/api/v1/care/history?${historyQuery(page, label, props.canPickStaff ? staffId : "", undefined, span?.from, span?.to)}`)
       .then((result) => {
         if (!ignore) {
           setItems(result.items);
@@ -333,13 +345,17 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
     return () => {
       ignore = true;
     };
-  }, [failAuth, label, page, props.canPickStaff, staffId]);
+  }, [failAuth, label, page, props.canPickStaff, span?.from, span?.to, staffId]);
 
   async function download() {
     setExporting(true);
     setError(null);
     try {
-      const result = await api<{ items: HistoryItem[] }>(`/api/v1/care/history?${historyQuery(undefined, label, props.canPickStaff ? staffId : "", 5000)}`);
+      if (span && rangeTooLong(span.from, span.to)) {
+        setError(new ApiError(400, "validation_error", tr("Khoảng thống kê tối đa 31 ngày", "统计范围最多 31 天"), ""));
+        return;
+      }
+      const result = await api<{ items: HistoryItem[] }>(`/api/v1/care/history?${historyQuery(undefined, label, props.canPickStaff ? staffId : "", 5000, span?.from, span?.to)}`);
       saveCsv("lich-su-cham-soc.csv", [
         [tr("Lúc", "时间"), tr("Tài khoản", "账号"), tr("Trang", "站点"), tr("Nhãn", "标签"), tr("Điểm", "点数"), tr("Ghi chú", "备注"), tr("Người ghi", "记录人")],
         ...result.items.map((row) => [
@@ -380,6 +396,15 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
       </div>
       <div className="filter-bar">
         <div className="filter-bar__fields">
+          <CareDates
+            allowAll
+            mode={mode}
+            day={day}
+            range={range}
+            onMode={(value) => { setMode(value); setPage(1); }}
+            onDay={(value) => { setDay(value); setPage(1); }}
+            onRange={(value) => { setRange(value); setPage(1); }}
+          />
           <Select value={label} options={labelOptions} style={{ minWidth: 220 }} onChange={(value: string) => { setLabel(value); setPage(1); }} />
           {props.canPickStaff ? (
             <Select
@@ -393,7 +418,7 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
           ) : null}
         </div>
       </div>
-      <p className="page-note">{tr("Chọn Thành công để theo dõi khách đã cộng khuyến. Nhân viên chỉ tải về trạng thái mình đã xử lý, tối đa 5000 dòng.", "选择成功可跟踪已计入优惠的会员。员工只能下载自己处理过的状态，最多 5000 行。")}</p>
+      <p className="page-note">{tr("Chọn một ngày hoặc khoảng tối đa 31 ngày, giờ Việt Nam. Chọn Thành công để theo dõi khách đã cộng khuyến. Nhân viên chỉ tải về trạng thái mình đã xử lý, tối đa 5000 dòng.", "选择一天或最多 31 天的范围，按越南时间。选择成功可跟踪已计入优惠的会员。员工只能下载自己处理过的状态，最多 5000 行。")}</p>
       {error ? <ErrorAlert error={error} /> : null}
       <HistoryTable loading={loading} items={items} emptyText={tr("Chưa có lịch sử.", "还没有记录。")} paged />
       <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
@@ -403,7 +428,10 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
 
 export function PersonalReportBoard(props: { onUnauthorized: () => void; onMfaSetup: () => void }) {
   const tr = useTr();
+  const [mode, setMode] = useState<DateMode>("day");
   const [day, setDay] = useState<Dayjs>(dayjs(vietnamToday()));
+  const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs(vietnamToday()), dayjs(vietnamToday())]);
+  const span = spanOf(mode, day, range);
   const [report, setReport] = useState<Personal | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
@@ -425,8 +453,15 @@ export function PersonalReportBoard(props: { onUnauthorized: () => void; onMfaSe
 
   useEffect(() => {
     let ignore = false;
+    if (!span || rangeTooLong(span.from, span.to)) {
+      setReport(null);
+      setLoading(false);
+      setError(new ApiError(400, "validation_error", tr("Khoảng thống kê tối đa 31 ngày", "统计范围最多 31 天"), ""));
+      return;
+    }
     setLoading(true);
-    api<Personal>(`/api/v1/care/report?day=${day.format("YYYY-MM-DD")}`)
+    const query = span.from === span.to ? `day=${span.from}` : `from=${span.from}&to=${span.to}`;
+    api<Personal>(`/api/v1/care/report?${query}`)
       .then((result) => {
         if (!ignore) {
           setReport(result);
@@ -450,7 +485,7 @@ export function PersonalReportBoard(props: { onUnauthorized: () => void; onMfaSe
     return () => {
       ignore = true;
     };
-  }, [day, failAuth]);
+  }, [failAuth, span?.from, span?.to]);
 
   return (
     <section>
@@ -459,12 +494,24 @@ export function PersonalReportBoard(props: { onUnauthorized: () => void; onMfaSe
           <Typography.Title level={3} className="page-header__title">
             {tr("Báo cáo cá nhân", "个人报表")}
           </Typography.Title>
-          <Typography.Text type="secondary">{tr("Số hội viên bạn đã liên hệ, số lần hẹn và số lần thành công trong ngày.", "当天您联系的会员数、预约次数和成功次数。")}</Typography.Text>
+          <Typography.Text type="secondary">
+            {report?.from && report.to && report.from !== report.to
+              ? tr(`Số hội viên đã liên hệ, số lần hẹn và số lần thành công từ ${dayLabel(report.from)} đến ${dayLabel(report.to)}, giờ Việt Nam.`, `${dayLabel(report.from)} 至 ${dayLabel(report.to)}（越南时间）的联系会员数、预约次数和成功次数。`)
+              : tr("Số hội viên bạn đã liên hệ, số lần hẹn và số lần thành công trong ngày.", "当天您联系的会员数、预约次数和成功次数。")}
+          </Typography.Text>
         </div>
       </div>
       <div className="filter-bar">
         <div className="filter-bar__fields">
-          <DatePicker value={day} allowClear={false} onChange={(value) => value && setDay(value)} />
+          <CareDates
+            allowAll={false}
+            mode={mode}
+            day={day}
+            range={range}
+            onMode={setMode}
+            onDay={setDay}
+            onRange={setRange}
+          />
         </div>
       </div>
       {error ? <ErrorAlert error={error} /> : null}
@@ -510,7 +557,7 @@ function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText
   );
 }
 
-function historyQuery(page: number | undefined, label: string, staffId: string, limit?: number): string {
+function historyQuery(page: number | undefined, label: string, staffId: string, limit?: number, from?: string, to?: string): string {
   const params = new URLSearchParams();
   if (page) {
     params.set("page", String(page));
@@ -524,7 +571,66 @@ function historyQuery(page: number | undefined, label: string, staffId: string, 
   if (staffId) {
     params.set("user_id", staffId);
   }
+  if (from && to) {
+    if (from === to) {
+      params.set("day", from);
+    } else {
+      params.set("from", from);
+      params.set("to", to);
+    }
+  }
   return params.toString();
+}
+
+function CareDates(props: {
+  allowAll: boolean;
+  mode: DateMode;
+  day: Dayjs;
+  range: [Dayjs, Dayjs];
+  onMode: (mode: DateMode) => void;
+  onDay: (value: Dayjs) => void;
+  onRange: (value: [Dayjs, Dayjs]) => void;
+}) {
+  const tr = useTr();
+  const options = [
+    ...(props.allowAll ? [{ label: tr("Mọi ngày", "全部日期"), value: "all" }] : []),
+    { label: tr("Một ngày", "一天"), value: "day" },
+    { label: tr("Khoảng ngày", "日期范围"), value: "range" },
+  ];
+  return (
+    <>
+      <Segmented value={props.mode} options={options} onChange={(value) => props.onMode(value as DateMode)} />
+      {props.mode === "day" ? <DatePicker value={props.day} allowClear={false} onChange={(value) => value && props.onDay(value)} /> : null}
+      {props.mode === "range" ? (
+        <DatePicker.RangePicker
+          value={props.range}
+          allowClear={false}
+          onChange={(value) => {
+            if (value?.[0] && value[1]) {
+              props.onRange([value[0], value[1]]);
+            }
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function spanOf(mode: DateMode, day: Dayjs, range: [Dayjs, Dayjs]): { from: string; to: string } | null {
+  if (mode === "all") {
+    return null;
+  }
+  if (mode === "day") {
+    const value = day.format("YYYY-MM-DD");
+    return { from: value, to: value };
+  }
+  return { from: range[0].format("YYYY-MM-DD"), to: range[1].format("YYYY-MM-DD") };
+}
+
+function rangeTooLong(from: string, to: string): boolean {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  return !Number.isFinite(start) || !Number.isFinite(end) || end < start || (end - start) / 86_400_000 > 30;
 }
 
 function saveCsv(name: string, rows: string[][]) {
