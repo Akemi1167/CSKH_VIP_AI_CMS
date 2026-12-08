@@ -25,12 +25,36 @@ type Banner = {
   image_url: string | null;
 };
 
+type DecorName = "menu_bg_pc" | "menu_bg_mobile" | "lantern_left_pc" | "lantern_right_pc" | "lantern_left_mobile" | "lantern_right_mobile";
+
+type DecorSlot = { key: string | null; url: string | null };
+
+const DECOR_FIELDS: { name: DecorName; vi: string; zh: string }[] = [
+  { name: "menu_bg_pc", vi: "Nền menu máy tính", zh: "电脑菜单背景" },
+  { name: "menu_bg_mobile", vi: "Nền menu điện thoại", zh: "手机菜单背景" },
+  { name: "lantern_left_pc", vi: "Đèn góc trái máy tính", zh: "电脑左上角灯" },
+  { name: "lantern_right_pc", vi: "Đèn góc phải máy tính", zh: "电脑右上角灯" },
+  { name: "lantern_left_mobile", vi: "Đèn góc trái điện thoại", zh: "手机左上角灯" },
+  { name: "lantern_right_mobile", vi: "Đèn góc phải điện thoại", zh: "手机右上角灯" },
+];
+
+function emptyDecor(): Record<DecorName, DecorSlot> {
+  return {
+    menu_bg_pc: { key: null, url: null },
+    menu_bg_mobile: { key: null, url: null },
+    lantern_left_pc: { key: null, url: null },
+    lantern_right_pc: { key: null, url: null },
+    lantern_left_mobile: { key: null, url: null },
+    lantern_right_mobile: { key: null, url: null },
+  };
+}
+
 type HomePage = {
   menu: MenuItem[];
   banners: Banner[];
   banner_interval_seconds?: number;
   notice?: string;
-};
+} & Record<`${DecorName}_key` | `${DecorName}_url`, string | null | undefined>;
 
 const TITLE_COLOR = "#0E342E";
 const BODY_COLOR = "#55706B";
@@ -55,12 +79,13 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
   const [banners, setBanners] = useState<Banner[]>([]);
   const [intervalSeconds, setIntervalSeconds] = useState(5);
   const [ticker, setTicker] = useState("");
+  const [decor, setDecor] = useState(emptyDecor);
   const [baseline, setBaseline] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const draft = JSON.stringify({ menu, banners, intervalSeconds, ticker });
+  const draft = JSON.stringify({ menu, banners, intervalSeconds, ticker, decor });
   const dirty = draft !== baseline;
 
   const failAuth = useCallback(
@@ -100,11 +125,19 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
     }));
     const nextInterval = page.banner_interval_seconds ?? 5;
     const nextTicker = page.notice ?? "";
+    const nextDecor = emptyDecor();
+    for (const field of DECOR_FIELDS) {
+      nextDecor[field.name] = {
+        key: page[`${field.name}_key`] ?? null,
+        url: page[`${field.name}_url`] ?? null,
+      };
+    }
     setMenu(nextMenu);
     setBanners(nextBanners);
     setIntervalSeconds(nextInterval);
     setTicker(nextTicker);
-    setBaseline(JSON.stringify({ menu: nextMenu, banners: nextBanners, intervalSeconds: nextInterval, ticker: nextTicker }));
+    setDecor(nextDecor);
+    setBaseline(JSON.stringify({ menu: nextMenu, banners: nextBanners, intervalSeconds: nextInterval, ticker: nextTicker, decor: nextDecor }));
     setError(null);
   }, []);
 
@@ -179,6 +212,12 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
           })),
           banner_interval_seconds: intervalSeconds,
           notice: ticker.trim(),
+          menu_bg_pc_key: decor.menu_bg_pc.key,
+          menu_bg_mobile_key: decor.menu_bg_mobile.key,
+          lantern_left_pc_key: decor.lantern_left_pc.key,
+          lantern_right_pc_key: decor.lantern_right_pc.key,
+          lantern_left_mobile_key: decor.lantern_left_mobile.key,
+          lantern_right_mobile_key: decor.lantern_right_mobile.key,
         },
       });
       apply(page);
@@ -291,6 +330,23 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
               />
               <p className="page-note">{tr("Chữ chạy ngang trên trang chủ. Để trống thì không hiện.", "首页横向滚动的文字。留空则不显示。")}</p>
             </div>
+            {DECOR_FIELDS.map((field) => (
+              <div className="home-field" key={field.name}>
+                <span>{tr(field.vi, field.zh)}</span>
+                <ImageField
+                  url={decor[field.name].url ?? ""}
+                  disabled={!props.canWrite || loading}
+                  onError={setError}
+                  onChange={(next) => {
+                    setNotice(null);
+                    setDecor((current) => ({ ...current, [field.name]: { key: next.key, url: next.url || null } }));
+                  }}
+                />
+                <p className="page-note">
+                  {tr("PNG, JPEG, WebP hoặc GIF, tối đa 5 MB. Bỏ trống thì giữ nền hiện tại.", "PNG、JPEG、WebP 或 GIF，最大 5 MB。留空则保持现有背景。")}
+                </p>
+              </div>
+            ))}
           </div>
         </section>
         <section>
