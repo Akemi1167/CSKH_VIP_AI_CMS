@@ -6,6 +6,7 @@ import { ApiError, api } from "../api.ts";
 import { ErrorAlert } from "../ui.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager } from "./pager.tsx";
+import { ChatBody } from "./ChatBody.tsx";
 import { openDockChat } from "./chatDock.ts";
 
 type QuickRow = {
@@ -306,7 +307,7 @@ export function QuickChatBoard(props: {
             const side = message.sender_type === "customer" ? "customer" : message.sender_type === "agent" ? "agent" : "bot";
             return (
               <article key={message.id} className={`chat-bubble chat-bubble--${side}`}>
-                <p>{message.body || (message.has_image ? tr("Ảnh", "图片") : "")}</p>
+                <ChatBody taskId={preview.task_id} message={message} />
                 <time>{when.clock} {when.date}</time>
               </article>
             );
