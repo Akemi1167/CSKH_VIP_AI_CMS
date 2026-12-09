@@ -3,6 +3,7 @@ name: Notify Jenkins
 on:
   push:
     branches:
+      - dev
       - main
 
 jobs:
@@ -13,7 +14,12 @@ jobs:
       JENKINS_HOST: http://jenskin.abc33.work/generic-webhook-trigger/invoke
 
     steps:
+      - name: Trigger Jenkins (dev)
+        if: github.ref == 'refs/heads/dev'
+        run: |
+          curl -fsSL "$JENKINS_HOST?token=4a8ea45f019a768ccb545867bdd3e18a53d1eb813c703a68"
+
       - name: Trigger Jenkins (main)
         if: github.ref == 'refs/heads/main'
         run: |
-          curl -fsSL "$JENKINS_HOST?token=4a8ea45f019a768ccb545867bdd3e18a53d1eb813c703a68"
+          curl -fsSL "$JENKINS_HOST?token=ffce0e369dc86baa7c27e49ebb93cc9a9565a7745214aaaf"

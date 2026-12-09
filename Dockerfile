@@ -14,6 +14,10 @@ COPY tsconfig.json vite.config.ts index.html ./
 COPY src ./src
 COPY scripts ./scripts
 
+# Build-time API base URL
+ARG VITE_API_BASE_URL=https://api.cskhvip.app
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+
 # Build production bundle
 RUN npm run build
 
@@ -32,8 +36,8 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Health check kiểm tra dịch vụ sống
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://localhost/ || exit 1
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget --quiet --tries=1 --spider http://127.0.0.1/ || exit 1
 
 EXPOSE 80
 
