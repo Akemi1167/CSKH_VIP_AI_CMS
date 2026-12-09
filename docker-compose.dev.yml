@@ -1,0 +1,18 @@
+services:
+  cms:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-https://cskh-vip-api.memberappj.com}
+    container_name: cskh_vip_cms
+    restart: unless-stopped
+    ports:
+      - "${CMS_PORT:-3003}:80"
+    networks:
+      - cskh-net
+
+networks:
+  cskh-net:
+    name: cskh-vip-net
+    external: true
