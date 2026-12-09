@@ -330,23 +330,25 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
               />
               <p className="page-note">{tr("Chữ chạy ngang trên trang chủ. Để trống thì không hiện.", "首页横向滚动的文字。留空则不显示。")}</p>
             </div>
-            {DECOR_FIELDS.map((field) => (
-              <div className="home-field" key={field.name}>
-                <span>{tr(field.vi, field.zh)}</span>
-                <ImageField
-                  url={decor[field.name].url ?? ""}
-                  disabled={!props.canWrite || loading}
-                  onError={setError}
-                  onChange={(next) => {
-                    setNotice(null);
-                    setDecor((current) => ({ ...current, [field.name]: { key: next.key, url: next.url || null } }));
-                  }}
-                />
-                <p className="page-note">
-                  {tr("PNG, JPEG, WebP hoặc GIF, tối đa 5 MB. Bỏ trống thì giữ nền hiện tại.", "PNG、JPEG、WebP 或 GIF，最大 5 MB。留空则保持现有背景。")}
-                </p>
-              </div>
-            ))}
+            <div className="home-decor">
+              {DECOR_FIELDS.map((field) => (
+                <div className="home-field" key={field.name}>
+                  <span>{tr(field.vi, field.zh)}</span>
+                  <ImageField
+                    url={decor[field.name].url ?? ""}
+                    disabled={!props.canWrite || loading}
+                    onError={setError}
+                    onChange={(next) => {
+                      setNotice(null);
+                      setDecor((current) => ({ ...current, [field.name]: { key: next.key, url: next.url || null } }));
+                    }}
+                  />
+                  <p className="page-note">
+                    {tr("PNG, JPEG, WebP hoặc GIF, tối đa 5 MB. Bỏ trống thì giữ nền hiện tại.", "PNG、JPEG、WebP 或 GIF，最大 5 MB。留空则保持现有背景。")}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
         <section>

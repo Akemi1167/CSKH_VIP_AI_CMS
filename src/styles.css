@@ -1442,6 +1442,33 @@ a {
   }
 }
 
+.home-decor {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 16px 20px;
+  align-items: start;
+}
+
+.home-decor .home-field,
+.home-decor .image-field,
+.home-decor .image-field__row,
+.home-decor .image-field__actions {
+  min-width: 0;
+}
+
+.home-decor .image-field__row {
+  flex-wrap: wrap;
+}
+
+.home-decor .image-field__actions {
+  flex: 1 1 160px;
+}
+
+.home-decor .page-note {
+  overflow-wrap: anywhere;
+}
+
 .home-editor > section > header {
   display: flex;
   align-items: center;
