@@ -9,6 +9,7 @@ import { careChoices, careLabelName, formatStamp } from "../copy.ts";
 import type { Staff } from "../types.ts";
 import { formatPoints } from "./PromotionButton.tsx";
 import { ErrorAlert } from "../ui.tsx";
+import { ChatBody } from "./ChatBody.tsx";
 import { useTr } from "./language.tsx";
 import { ListPager, clientPagination } from "./pager.tsx";
 import { QuickChatBoard } from "./QuickChatBoard.tsx";
@@ -274,6 +275,9 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
   const [staff, setStaff] = useState<Staff[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
   const [quick, setQuick] = useState(false);
+  const [thread, setThread] = useState<HistoryChat | null>(null);
+  const [threadOpen, setThreadOpen] = useState(false);
+  const [threadLoading, setThreadLoading] = useState(false);
 
   const failAuth = useCallback(
     (caught: ApiError) => {
@@ -380,6 +384,32 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
     }
   }
 
+  async function openHistoryChat(row: HistoryItem) {
+    setThreadOpen(true);
+    setThread(null);
+    setThreadLoading(true);
+    setError(null);
+    try {
+      const listed = await api<{ items: { task_id: string | null }[] }>(`/api/v1/care/history/chats?customer_ref=${encodeURIComponent(row.customer_ref)}&page=1`);
+      const taskId = listed.items[0]?.task_id;
+      if (!taskId) {
+        setThreadOpen(false);
+        setError(new ApiError(404, "not_found", tr("Dòng này chưa có hội thoại.", "这一行还没有会话。"), ""));
+        return;
+      }
+      const detail = await api<HistoryChat>(`/api/v1/admin/chat-history/${taskId}`);
+      setThread(detail);
+    } catch (caught) {
+      setThreadOpen(false);
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không mở được hội thoại", "无法打开会话"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setThreadLoading(false);
+    }
+  }
+
   const labelOptions = [{ value: "", label: tr("Mọi trạng thái", "全部状态") }, ...careChoices().map((item) => ({ value: item.value, label: item.label }))];
   const staffOptions = [{ value: "", label: tr("Mọi nhân viên", "全部员工") }, ...staff.map((person) => ({ value: person.id, label: person.display_name || person.username }))];
 
@@ -427,7 +457,7 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
       </div>
       <p className="page-note">{tr("Chọn một ngày hoặc khoảng tối đa 31 ngày, giờ Việt Nam. Chọn Thành công để theo dõi khách đã cộng khuyến. Nhân viên chỉ tải về trạng thái mình đã xử lý, tối đa 5000 dòng.", "选择一天或最多 31 天的范围，按越南时间。选择成功可跟踪已计入优惠的会员。员工只能下载自己处理过的状态，最多 5000 行。")}</p>
       {error ? <ErrorAlert error={error} /> : null}
-      <HistoryTable loading={loading} items={items} emptyText={tr("Chưa có lịch sử.", "还没有记录。")} paged />
+      <HistoryTable loading={loading} items={items} emptyText={tr("Chưa có lịch sử.", "还没有记录。")} paged onOpen={(row) => void openHistoryChat(row)} />
       <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
       <Drawer
         title={tr("Xem chat nhanh", "快速查看聊天")}
@@ -447,6 +477,29 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
             to={span?.to}
           />
         ) : null}
+      </Drawer>
+      <Drawer
+        title={thread?.account || tr("Hội thoại", "会话")}
+        open={threadOpen}
+        width={420}
+        onClose={() => {
+          setThreadOpen(false);
+          setThread(null);
+        }}
+      >
+        <div className="chat-thread quick-chat__thread">
+          {threadLoading ? <p className="chat-empty">{tr("Đang mở hội thoại…", "正在打开会话…")}</p> : null}
+          {!threadLoading && thread && thread.messages.length === 0 ? <p className="chat-empty">{tr("Chưa có tin nhắn.", "还没有消息。")}</p> : null}
+          {thread?.messages.map((message) => {
+            const side = message.sender_type === "customer" ? "customer" : message.sender_type === "agent" ? "agent" : "bot";
+            return (
+              <article key={message.id} className={`chat-bubble chat-bubble--${side}`}>
+                <ChatBody taskId={thread.task_id} message={message} />
+                <time>{formatStamp(message.created_at)}</time>
+              </article>
+            );
+          })}
+        </div>
       </Drawer>
     </section>
   );
@@ -558,7 +611,13 @@ export function PersonalReportBoard(props: { onUnauthorized: () => void; onMfaSe
   );
 }
 
-function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText: string; paged?: boolean }) {
+type HistoryChat = {
+  task_id: string;
+  account: string;
+  messages: { id: string; sender_type: string; body: string; created_at: string; has_image?: boolean; image_url?: string }[];
+};
+
+function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText: string; paged?: boolean; onOpen?: (row: HistoryItem) => void }) {
   const tr = useTr();
   const columns: TableColumnsType<HistoryItem> = [
     { title: tr("Lúc", "时间"), dataIndex: "created_at", width: 160, render: (value: string) => formatStamp(value) },
@@ -578,6 +637,8 @@ function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText
       dataSource={props.items}
       pagination={props.paged ? false : clientPagination}
       locale={{ emptyText: props.loading ? " " : props.emptyText }}
+      rowClassName={props.onOpen ? "quick-chat__row" : undefined}
+      onRow={props.onOpen ? (row) => ({ onClick: () => props.onOpen?.(row) }) : undefined}
     />
   );
 }

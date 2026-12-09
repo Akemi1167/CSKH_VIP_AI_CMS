@@ -3396,6 +3396,10 @@ html button.leave-dot.leave-dot--blocked {
   vertical-align: top;
 }
 
+.quick-chat__row {
+  cursor: pointer;
+}
+
 .quick-chat__actions {
   display: flex;
   gap: 8px;
