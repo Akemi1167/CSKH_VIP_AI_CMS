@@ -18,6 +18,8 @@ export type DockTask = {
   client_country?: string | null;
   member?: { id?: string | null; game_account?: string | null; display_name?: string | null; site?: string | null } | null;
   messages: DockMessage[];
+  older_cursor?: string | null;
+  has_more?: boolean;
 };
 
 export type DockWindow = {
@@ -151,6 +153,27 @@ export function patchDockTask(id: string, patch: Partial<Pick<DockTask, "status"
   commit(snapshot.map((window) => (window.task.id === id ? { ...window, task: { ...window.task, ...patch } } : window)));
 }
 
+export function prependDockMessages(id: string, older: DockMessage[], cursor: string | null, hasMore: boolean): void {
+  commit(
+    snapshot.map((window) => {
+      if (window.task.id !== id) {
+        return window;
+      }
+      const seen = new Set(window.task.messages.map((message) => message.id));
+      const extra = older.filter((message) => !seen.has(message.id));
+      return {
+        ...window,
+        task: {
+          ...window.task,
+          messages: [...extra, ...window.task.messages.filter((message) => !message.id.startsWith("preview-"))],
+          older_cursor: cursor,
+          has_more: hasMore,
+        },
+      };
+    }),
+  );
+}
+
 export function replaceDockTask(task: DockTask): void {
   commit(
     snapshot.map((window) => {
@@ -158,8 +181,19 @@ export function replaceDockTask(task: DockTask): void {
         return window;
       }
       const seen = new Set(task.messages.map((message) => message.id));
-      const extra = window.task.messages.filter((message) => !seen.has(message.id));
-      return { ...window, task: { ...task, messages: [...task.messages, ...extra] } };
+      const extra = window.task.messages.filter((message) => !seen.has(message.id) && !message.id.startsWith("preview-"));
+      const messages = [...extra, ...task.messages].sort((left, right) => Date.parse(left.created_at) - Date.parse(right.created_at));
+      const pageOldest = task.messages[0]?.created_at;
+      const keptOlder = extra.some((message) => pageOldest && Date.parse(message.created_at) < Date.parse(pageOldest));
+      return {
+        ...window,
+        task: {
+          ...task,
+          messages,
+          older_cursor: keptOlder ? (window.task.older_cursor ?? null) : (task.older_cursor ?? window.task.older_cursor ?? null),
+          has_more: keptOlder ? window.task.has_more === true : task.has_more === true,
+        },
+      };
     }),
   );
 }

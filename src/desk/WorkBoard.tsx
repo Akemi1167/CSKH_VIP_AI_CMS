@@ -39,8 +39,12 @@ type TaskRow = {
   client_country?: string | null;
 };
 
+type TaskMessage = { id: string; sender_type: string; body: string; created_at: string; has_image?: boolean; image_url?: string; read_at?: string | null };
+
 type TaskDetail = TaskRow & {
-  messages: { id: string; sender_type: string; body: string; created_at: string; has_image?: boolean; image_url?: string; read_at?: string | null }[];
+  messages: TaskMessage[];
+  older_cursor: string | null;
+  has_more: boolean;
 };
 
 function statusText(status: string, tr: (vi: string, zh: string) => string, hold?: boolean): string {
@@ -116,6 +120,8 @@ function previewDetail(row: TaskRow): TaskDetail {
     messages: last?.created_at
       ? [{ id: `preview-${row.id}`, sender_type: last.sender_type, body: last.body, created_at: last.created_at }]
       : [],
+    older_cursor: null,
+    has_more: false,
   };
 }
 
@@ -206,6 +212,7 @@ export function WorkBoard(props: {
   const [logos, setLogos] = useState<Set<string>>(new Set());
   const listRef = useRef({ status, assigneeId, ids: new Set<string>() });
   const listFlight = useRef(false);
+  const listStamp = useRef(0);
   listRef.current = { status, assigneeId, ids: new Set(items.map((row) => row.id)) };
   const unread = useInboxUnread();
   const detailRef = useRef<TaskDetail | null>(null);
@@ -213,6 +220,8 @@ export function WorkBoard(props: {
   const opened = useRef(new Map<string, TaskDetail>());
   const openToken = useRef(0);
   const [threadLoading, setThreadLoading] = useState<string | null>(null);
+  const olderFlight = useRef(false);
+  const restoreScroll = useRef<{ height: number; top: number } | null>(null);
 
   function rememberDetail(next: TaskDetail) {
     const cache = opened.current;
@@ -288,12 +297,25 @@ export function WorkBoard(props: {
       params.set("q", needle);
     }
     params.set("page", String(nextPage));
-    const queryText = params.toString();
+    const listed = new URLSearchParams(params);
+    listed.set("count", "0");
+    const counted = new URLSearchParams(params);
+    counted.set("count", "1");
+    const stamp = ++listStamp.current;
     try {
-      const result = await api<{ items: TaskRow[]; total?: number }>(`/api/v1/tasks${queryText ? `?${queryText}` : ""}`);
+      const result = await api<{ items: TaskRow[] }>(`/api/v1/tasks?${listed.toString()}`);
+      if (stamp !== listStamp.current) {
+        return;
+      }
       setItems(result.items);
-      setTotal(typeof result.total === "number" ? result.total : result.items.length);
       setError(null);
+      void api<{ total?: number }>(`/api/v1/tasks?${counted.toString()}`)
+        .then((resultCount) => {
+          if (stamp === listStamp.current && typeof resultCount.total === "number") {
+            setTotal(resultCount.total);
+          }
+        })
+        .catch(() => undefined);
     } finally {
       listFlight.current = false;
     }
@@ -388,8 +410,9 @@ export function WorkBoard(props: {
       if (token !== openToken.current) {
         return;
       }
-      rememberDetail(result);
-      setDetail(result);
+      const next = { ...result, older_cursor: result.older_cursor ?? null, has_more: result.has_more === true };
+      rememberDetail(next);
+      setDetail(next);
     } catch (caught) {
       if (token !== openToken.current) {
         return;
@@ -537,7 +560,7 @@ export function WorkBoard(props: {
         version: event.version || current.version,
         status: statusNext,
         ...place,
-        messages: [...current.messages, { id: event.message_id, sender_type: event.sender_type, body: event.body, created_at: event.created_at, has_image: event.has_image, image_url: event.image_url }],
+        messages: [...current.messages.filter((message) => !message.id.startsWith("preview-")), { id: event.message_id, sender_type: event.sender_type, body: event.body, created_at: event.created_at, has_image: event.has_image, image_url: event.image_url }],
       };
       rememberDetail(next);
       return next;
@@ -914,13 +937,34 @@ export function WorkBoard(props: {
     let timer = 0;
     let stopped = false;
     const tick = () => {
-      void api<TaskDetail>(`/api/v1/tasks/${id}`)
+      const current = detailRef.current;
+      const last = current?.id === id ? [...current.messages].reverse().find((message) => !message.id.startsWith("preview-")) : undefined;
+      const path = last ? `/api/v1/tasks/${id}?after=${encodeURIComponent(last.id)}` : `/api/v1/tasks/${id}`;
+      void api<TaskDetail>(path)
         .then((result) => {
-          rememberDetail(result);
-          setDetail((current) => (current?.id === id ? result : current));
+          setDetail((prev) => {
+            if (!prev || prev.id !== id) {
+              return prev;
+            }
+            if (!last) {
+              const next = { ...result, older_cursor: result.older_cursor ?? null, has_more: result.has_more === true };
+              rememberDetail(next);
+              return next;
+            }
+            const seen = new Set(prev.messages.map((message) => message.id));
+            const extra = result.messages.filter((message) => !seen.has(message.id));
+            const next = {
+              ...prev,
+              ...result,
+              messages: extra.length ? [...prev.messages.filter((message) => !message.id.startsWith("preview-")), ...extra] : prev.messages,
+              older_cursor: prev.older_cursor,
+              has_more: prev.has_more,
+            };
+            rememberDetail(next);
+            return next;
+          });
         })
         .catch(() => undefined);
-      void load(status, assigneeId).catch(() => undefined);
       if (!stopped) {
         timer = window.setTimeout(tick, staffChatLive() ? 25_000 : 8_000);
       }
@@ -930,15 +974,70 @@ export function WorkBoard(props: {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [assigneeId, chatLayout, detail?.id, load, status]);
+  }, [chatLayout, detail?.id]);
+
+  async function loadOlder() {
+    const current = detailRef.current;
+    const node = threadRef.current;
+    if (!current?.has_more || !current.older_cursor || olderFlight.current || !node) {
+      return;
+    }
+    olderFlight.current = true;
+    const mark = { height: node.scrollHeight, top: node.scrollTop };
+    try {
+      const page = await api<TaskDetail>(`/api/v1/tasks/${current.id}?before=${encodeURIComponent(current.older_cursor)}`);
+      if (detailRef.current?.id !== current.id) {
+        return;
+      }
+      restoreScroll.current = mark;
+      setDetail((prev) => {
+        if (!prev || prev.id !== current.id) {
+          return prev;
+        }
+        const seen = new Set(prev.messages.map((message) => message.id));
+        const extra = page.messages.filter((message) => !seen.has(message.id));
+        const next = {
+          ...prev,
+          messages: [...extra, ...prev.messages.filter((message) => !message.id.startsWith("preview-"))],
+          older_cursor: page.older_cursor ?? null,
+          has_more: page.has_more === true,
+        };
+        rememberDetail(next);
+        return next;
+      });
+    } catch {
+      restoreScroll.current = null;
+    } finally {
+      olderFlight.current = false;
+    }
+  }
+
+  function onThreadScroll() {
+    const node = threadRef.current;
+    if (!node || node.scrollTop > 48) {
+      return;
+    }
+    void loadOlder();
+  }
 
   const lastMessageId = detail?.messages.at(-1)?.id;
+  const oldestId = detail?.messages[0]?.id;
   useEffect(() => {
     const node = threadRef.current;
-    if (node) {
-      node.scrollTop = node.scrollHeight;
+    if (!node || restoreScroll.current) {
+      return;
     }
+    node.scrollTop = node.scrollHeight;
   }, [lastMessageId]);
+  useEffect(() => {
+    const node = threadRef.current;
+    const mark = restoreScroll.current;
+    if (!node || !mark) {
+      return;
+    }
+    node.scrollTop = node.scrollHeight - mark.height + mark.top;
+    restoreScroll.current = null;
+  }, [oldestId]);
 
   return (
     <section className={chatLayout ? "chat-board" : undefined}>
@@ -1103,7 +1202,8 @@ export function WorkBoard(props: {
                     ) : null}
                   </Space>
                 </header>
-                <div className="chat-thread" ref={threadRef}>
+                <div className="chat-thread" ref={threadRef} onScroll={onThreadScroll}>
+                  {detail.has_more ? <p className="chat-empty">{tr("Kéo lên để xem tin cũ", "向上滑动查看更早的消息")}</p> : null}
                   {threadLoading === detail.id && detail.messages.length === 0 ? <p className="chat-empty">{tr("Đang tải tin…", "正在加载消息…")}</p> : null}
                   {detail.messages.map((message, index) => {
                     const mine = message.sender_type === "agent";
@@ -1223,7 +1323,8 @@ export function WorkBoard(props: {
               {detail.campaign_name ? ` · ${detail.campaign_name}` : ""}
               {oversight ? ` · ${detail.assignee_name ? tr(`Đang chăm ${detail.assignee_name}`, `由 ${detail.assignee_name} 负责`) : tr("Chưa giao", "未分配")}` : detail.assignee_name ? ` · ${detail.assignee_name}` : ""} · {statusText(detail.status, tr, detail.hold)}
             </p>
-            <div className="task-thread">
+            <div className="task-thread" ref={threadRef} onScroll={onThreadScroll}>
+              {detail.has_more ? <p className="chat-empty">{tr("Kéo lên để xem tin cũ", "向上滑动查看更早的消息")}</p> : null}
               {detail.messages.map((message) => (
                 <div key={message.id} className={message.sender_type === "customer" ? "task-line" : "task-line task-line--agent"}>
                   <span>{message.sender_type === "customer" ? tr("Khách", "客户") : message.sender_type === "bot" ? "Bot" : oversight ? detail.assignee_name || tr("Nhân viên", "员工") : tr("Bạn", "我")}</span>

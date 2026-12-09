@@ -6,7 +6,7 @@ import { imageFromPaste } from "../clipboardImage.ts";
 import { formatStamp } from "../copy.ts";
 import { ChatBody } from "./ChatBody.tsx";
 import { bindInboxBoard, markInboxRead, reportTaskRead, sendStaffReply, staffChatLive } from "./inboxWatch.ts";
-import { applyDockLiveMessage, applyDockLiveTask, applyDockRead, applyDockRecall, closeDockChat, noteDockFocus, patchDockTask, replaceDockTask, seedDockBubble, setDockDraft, setDockExpanded, useChatDock, type DockMessage, type DockTask } from "./chatDock.ts";
+import { applyDockLiveMessage, applyDockLiveTask, applyDockRead, applyDockRecall, closeDockChat, noteDockFocus, patchDockTask, prependDockMessages, replaceDockTask, seedDockBubble, setDockDraft, setDockExpanded, useChatDock, type DockMessage, type DockTask } from "./chatDock.ts";
 import { StagedPhoto } from "./stagedPhoto.tsx";
 import { showReadMark } from "../readMark.ts";
 import { useTr } from "./language.tsx";
@@ -87,6 +87,7 @@ export function ChatDock(props: {
   const pageRef = useRef(props.page);
   const scopeRef = useRef(props.scope);
   const caretRef = useRef<{ el: HTMLTextAreaElement; start: number; end: number } | null>(null);
+  const olderFlight = useRef(false);
   pageRef.current = props.page;
   scopeRef.current = props.scope;
 
@@ -202,6 +203,22 @@ export function ChatDock(props: {
       replaceDockTask(task);
     } catch (caught) {
       fail(id, caught);
+    }
+  }
+
+  async function loadOlder(task: DockTask): Promise<boolean> {
+    if (!task.has_more || !task.older_cursor || olderFlight.current) {
+      return false;
+    }
+    olderFlight.current = true;
+    try {
+      const page = await api<{ messages: DockMessage[]; older_cursor?: string | null; has_more?: boolean }>(`/api/v1/tasks/${task.id}?before=${encodeURIComponent(task.older_cursor)}`);
+      prependDockMessages(task.id, page.messages, page.older_cursor ?? null, page.has_more === true);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      olderFlight.current = false;
     }
   }
 
@@ -444,7 +461,15 @@ export function ChatDock(props: {
                 ))}
               </div>
             ) : null}
-            <DockThread taskId={chat.task.id} messages={chat.task.messages} canRecall={canHandle} busy={busyId === chat.task.id} onRecall={(messageId) => void recall(chat.task.id, chat.task, messageId)} />
+            <DockThread
+              taskId={chat.task.id}
+              messages={chat.task.messages}
+              hasMore={chat.task.has_more === true}
+              canRecall={canHandle}
+              busy={busyId === chat.task.id}
+              onRecall={(messageId) => void recall(chat.task.id, chat.task, messageId)}
+              onOlder={() => loadOlder(chat.task)}
+            />
             {canHandle ? (
               <form
                 className="chat-dock__compose"
@@ -515,18 +540,50 @@ export function ChatDock(props: {
   );
 }
 
-function DockThread(props: { taskId: string; messages: DockMessage[]; canRecall: boolean; busy: boolean; onRecall: (messageId: string) => void }) {
+function DockThread(props: { taskId: string; messages: DockMessage[]; hasMore: boolean; canRecall: boolean; busy: boolean; onRecall: (messageId: string) => void; onOlder: () => Promise<boolean> }) {
   const tr = useTr();
   const ref = useRef<HTMLDivElement>(null);
+  const restore = useRef<{ height: number; top: number } | null>(null);
+  const loadingOlder = useRef(false);
   const last = props.messages.at(-1)?.id;
+  const oldest = props.messages[0]?.id;
+  useLayoutEffect(() => {
+    const node = ref.current;
+    const mark = restore.current;
+    if (!node || !mark) {
+      return;
+    }
+    node.scrollTop = node.scrollHeight - mark.height + mark.top;
+    restore.current = null;
+  }, [oldest]);
   useEffect(() => {
     const node = ref.current;
-    if (node) {
-      node.scrollTop = node.scrollHeight;
+    if (!node || restore.current) {
+      return;
     }
-  }, [last, props.messages.length]);
+    node.scrollTop = node.scrollHeight;
+  }, [last]);
   return (
-    <div className="chat-dock__thread" ref={ref}>
+    <div
+      className="chat-dock__thread"
+      ref={ref}
+      onScroll={() => {
+        const node = ref.current;
+        if (!node || loadingOlder.current || !props.hasMore || node.scrollTop > 48) {
+          return;
+        }
+        loadingOlder.current = true;
+        restore.current = { height: node.scrollHeight, top: node.scrollTop };
+        void props.onOlder().then((loaded) => {
+          if (!loaded) {
+            restore.current = null;
+          }
+        }).finally(() => {
+          loadingOlder.current = false;
+        });
+      }}
+    >
+      {props.hasMore ? <p className="chat-empty">{tr("Kéo lên để xem tin cũ", "向上滑动查看更早的消息")}</p> : null}
       {props.messages.map((message, index) => {
         const kind = message.sender_type === "customer" ? "customer" : message.sender_type === "bot" ? "bot" : "agent";
         return (

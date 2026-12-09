@@ -339,8 +339,11 @@ async function catchUp(): Promise<void> {
   catchUpFlight = true;
   let result: { items: TaskListItem[] };
   try {
-    const path = watchScope === "own" ? "/api/v1/tasks" : `/api/v1/tasks?scope=${watchScope}`;
-    result = await api<{ items: TaskListItem[] }>(path);
+    const params = new URLSearchParams({ page: "1", count: "0" });
+    if (watchScope !== "own") {
+      params.set("scope", watchScope);
+    }
+    result = await api<{ items: TaskListItem[] }>(`/api/v1/tasks?${params.toString()}`);
   } catch {
     return;
   } finally {
