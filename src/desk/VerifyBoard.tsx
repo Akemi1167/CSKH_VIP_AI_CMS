@@ -104,6 +104,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
   const openingId = useRef<string | null>(null);
   const olderFlight = useRef(false);
   const restoreScroll = useRef<{ height: number; top: number } | null>(null);
+  const opened = useRef(new Map<string, VerifyDetail>());
   detailId.current = detail?.id ?? null;
   detailRef.current = detail;
   itemsRef.current = items;
@@ -181,6 +182,63 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
     );
     setItems((current) => current.map((item) => (item.id === taskId ? { ...item, version: task.version, status } : item)));
   }, []);
+
+  async function catchUp(taskId: string) {
+    const current = detailRef.current;
+    const last = current?.id === taskId ? [...current.messages].reverse().find((message) => !message.id.startsWith("preview-")) : undefined;
+    if (!last || !current) {
+      await readChat(taskId);
+      return;
+    }
+    const newer: VerifyMessage[] = [];
+    let cursor = last.id;
+    let version = current.version;
+    let status = current.status;
+    for (let page = 0; page < 5; page += 1) {
+      const task = await api<{ version: number; status: string; messages: VerifyMessage[]; has_more?: boolean }>(`/api/v1/tasks/${taskId}?after=${encodeURIComponent(cursor)}`);
+      if (detailId.current !== taskId) {
+        return;
+      }
+      newer.push(...task.messages);
+      version = task.version;
+      status = asStatus(task.status);
+      const nextCursor = task.messages.at(-1)?.id;
+      if (!task.has_more || !nextCursor || nextCursor === cursor) {
+        break;
+      }
+      cursor = nextCursor;
+    }
+    setDetail((prev) => {
+      if (!prev || prev.id !== taskId) {
+        return prev;
+      }
+      const seen = new Set(prev.messages.map((message) => message.id));
+      const extra = newer.filter((message) => !seen.has(message.id));
+      return {
+        ...prev,
+        version,
+        status,
+        messages: extra.length ? [...prev.messages.filter((message) => !message.id.startsWith("preview-")), ...extra] : prev.messages,
+      };
+    });
+    setItems((rows) => rows.map((item) => (item.id === taskId ? { ...item, version, status } : item)));
+  }
+
+  useEffect(() => {
+    if (!detail || !detail.messages.some((message) => !message.id.startsWith("preview-"))) {
+      return;
+    }
+    const cache = opened.current;
+    cache.delete(detail.id);
+    cache.set(detail.id, detail);
+    while (cache.size > 40) {
+      const oldest = cache.keys().next().value;
+      if (!oldest) {
+        break;
+      }
+      cache.delete(oldest);
+    }
+  }, [detail]);
 
   useEffect(() => {
     setVerifyFocus(true, detail?.id ?? null);
@@ -365,22 +423,68 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
     setError(null);
     setNotice(null);
     detailId.current = row.id;
-    setDetail({
-      ...row,
-      messages: row.last_message_body
-        ? [{ id: `preview-${row.id}`, sender_type: row.last_message_sender || "customer", body: row.last_message_body, created_at: row.received_at }]
-        : [],
-      older_cursor: null,
-      has_more: false,
-    });
+    const cached = opened.current.get(row.id);
+    const saved = cached?.messages.slice().reverse().find((message) => !message.id.startsWith("preview-"));
+    setDetail(
+      saved && cached
+        ? cached
+        : {
+            ...row,
+            messages: row.last_message_body
+              ? [{ id: `preview-${row.id}`, sender_type: row.last_message_sender || "customer", body: row.last_message_body, created_at: row.received_at }]
+              : [],
+            older_cursor: null,
+            has_more: false,
+          },
+    );
     try {
-      const claimed = await claimOpen(row.id, row.version);
+      const claimed = await claimOpen(row.id, cached?.version ?? row.version);
       if (openingId.current !== row.id) {
         return;
       }
       detailId.current = row.id;
-      await readChat(row.id);
-      setItems((current) => current.map((item) => (item.id === row.id ? { ...item, version: claimed.version, status: item.status === "QUEUED" ? "ASSIGNED" : item.status } : item)));
+      let listedVersion = claimed.version;
+      if (saved) {
+        const newer: VerifyMessage[] = [];
+        let cursor = saved.id;
+        let version = claimed.version;
+        let status = asStatus(cached?.status ?? row.status);
+        for (let page = 0; page < 5; page += 1) {
+          const task = await api<{ version: number; status: string; messages: VerifyMessage[]; has_more?: boolean }>(`/api/v1/tasks/${row.id}?after=${encodeURIComponent(cursor)}`);
+          if (openingId.current !== row.id && detailId.current !== row.id) {
+            return;
+          }
+          newer.push(...task.messages);
+          version = task.version;
+          status = asStatus(task.status);
+          const nextCursor = task.messages.at(-1)?.id;
+          if (!task.has_more || !nextCursor || nextCursor === cursor) {
+            break;
+          }
+          cursor = nextCursor;
+        }
+        setDetail((prev) => {
+          if (!prev || prev.id !== row.id) {
+            return prev;
+          }
+          const base = prev.messages.some((message) => !message.id.startsWith("preview-")) ? prev : cached;
+          if (!base) {
+            return prev;
+          }
+          const seen = new Set(base.messages.map((message) => message.id));
+          const extra = newer.filter((message) => !seen.has(message.id));
+          return {
+            ...base,
+            version,
+            status,
+            messages: [...base.messages.filter((message) => !message.id.startsWith("preview-")), ...extra],
+          };
+        });
+        listedVersion = version;
+      } else {
+        await readChat(row.id);
+      }
+      setItems((current) => current.map((item) => (item.id === row.id ? { ...item, version: listedVersion, status: item.status === "QUEUED" ? "ASSIGNED" : item.status } : item)));
     } catch (caught) {
       if (openingId.current !== row.id) {
         return;
@@ -389,7 +493,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
       if (!failAuth(problem)) {
         setError(problem);
       }
-      if (detailId.current === row.id) {
+      if (detailId.current === row.id && !saved) {
         setDetail(null);
         detailId.current = null;
       }
@@ -414,11 +518,24 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
     setError(null);
     const taskId = detail.id;
     try {
-      await api(`/api/v1/tasks/${taskId}/messages/${messageId}/recall`, {
+      const saved = await api<{ version: number; body: string }>(`/api/v1/tasks/${taskId}/messages/${messageId}/recall`, {
         method: "POST",
         body: { version: detail.version },
       });
-      await readChat(taskId);
+      setDetail((current) => {
+        if (!current || current.id !== taskId) {
+          return current;
+        }
+        const last = current.messages.at(-1)?.id === messageId;
+        if (last) {
+          setItems((rows) => rows.map((item) => (item.id === taskId ? { ...item, version: saved.version || item.version, last_message_body: saved.body } : item)));
+        }
+        return {
+          ...current,
+          version: saved.version || current.version,
+          messages: current.messages.map((message) => (message.id === messageId ? { ...message, body: saved.body, has_image: false, image_url: undefined } : message)),
+        };
+      });
       toastOk(tr("Đã thu hồi tin.", "已撤回消息。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không thu hồi được tin", "无法撤回消息"), "");
@@ -451,7 +568,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
         body: { version: detail.version, body: text, care_label: "da_lien_he_lai", care_note: text.slice(0, 200) },
       });
       writeReply("");
-      await readChat(taskId);
+      await catchUp(taskId);
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gửi được tin", "无法发送消息"), "");
       if (!failAuth(problem)) {
@@ -482,7 +599,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
       await api(`/api/v1/tasks/${taskId}/images?${params}`, { method: "POST", body: file });
       writeReply("");
       photo.clear();
-      await readChat(taskId);
+      await catchUp(taskId);
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gửi được ảnh", "无法发送图片"), "");
       if (!failAuth(problem)) {

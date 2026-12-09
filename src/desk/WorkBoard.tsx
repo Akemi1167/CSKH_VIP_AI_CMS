@@ -224,6 +224,9 @@ export function WorkBoard(props: {
   const restoreScroll = useRef<{ height: number; top: number } | null>(null);
 
   function rememberDetail(next: TaskDetail) {
+    if (!next.messages.some((message) => !message.id.startsWith("preview-"))) {
+      return;
+    }
     const cache = opened.current;
     cache.delete(next.id);
     cache.set(next.id, next);
@@ -394,8 +397,9 @@ export function WorkBoard(props: {
     const token = ++openToken.current;
     setError(null);
     const row = items.find((item) => item.id === id);
-    const known = cached ?? (row ? previewDetail(row) : null);
-    if (known && !refresh) {
+    const saved = cached?.messages.slice().reverse().find((message) => !message.id.startsWith("preview-"));
+    const known = saved && cached ? cached : row ? previewDetail(row) : null;
+    if (known) {
       setDetail(known);
     }
     if (!keepDraft) {
@@ -404,15 +408,52 @@ export function WorkBoard(props: {
     }
     markInboxRead(id);
     reportTaskRead(id);
-    setThreadLoading(cached?.messages.length ? null : id);
+    setThreadLoading(saved || cached?.messages.length ? null : id);
     try {
-      const result = await api<TaskDetail>(`/api/v1/tasks/${id}`);
-      if (token !== openToken.current) {
+      let result: TaskDetail | undefined;
+      const newer: TaskMessage[] = [];
+      if (saved) {
+        let cursor = saved.id;
+        for (let page = 0; page < 5; page += 1) {
+          result = await api<TaskDetail>(`/api/v1/tasks/${id}?after=${encodeURIComponent(cursor)}`);
+          newer.push(...result.messages);
+          const nextCursor = result.messages.at(-1)?.id;
+          if (!result.has_more || !nextCursor || nextCursor === cursor) {
+            break;
+          }
+          cursor = nextCursor;
+        }
+      } else {
+        result = await api<TaskDetail>(`/api/v1/tasks/${id}`);
+      }
+      if (token !== openToken.current || !result) {
         return;
       }
-      const next = { ...result, older_cursor: result.older_cursor ?? null, has_more: result.has_more === true };
-      rememberDetail(next);
-      setDetail(next);
+      setDetail((prev) => {
+        if (!prev || prev.id !== id) {
+          return prev;
+        }
+        if (!saved) {
+          const next = { ...result, older_cursor: result.older_cursor ?? null, has_more: result.has_more === true };
+          rememberDetail(next);
+          return next;
+        }
+        const base = prev.messages.some((message) => !message.id.startsWith("preview-")) ? prev : cached;
+        if (!base) {
+          return prev;
+        }
+        const seen = new Set(base.messages.map((message) => message.id));
+        const extra = newer.filter((message) => !seen.has(message.id));
+        const next = {
+          ...base,
+          ...result,
+          messages: [...base.messages.filter((message) => !message.id.startsWith("preview-")), ...extra],
+          older_cursor: base.older_cursor,
+          has_more: base.has_more,
+        };
+        rememberDetail(next);
+        return next;
+      });
     } catch (caught) {
       if (token !== openToken.current) {
         return;
