@@ -41,7 +41,6 @@ docker network inspect "$NETWORK_NAME" >/dev/null 2>&1 || \
 
 echo "==> Building image ${IMAGE_NAME}:${IMAGE_TAG} (VITE_API_BASE_URL=${VITE_API_BASE_URL:-})..."
 DOCKER_BUILDKIT=1 docker build \
-  --pull \
   --build-arg "VITE_API_BASE_URL=${VITE_API_BASE_URL:-https://api.cskhvip.app}" \
   -t "${IMAGE_NAME}:${IMAGE_TAG}" \
   -t "${IMAGE_NAME}:latest" \
