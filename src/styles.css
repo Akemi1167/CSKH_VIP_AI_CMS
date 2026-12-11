@@ -1494,8 +1494,46 @@ a {
   align-items: center;
 }
 
+.home-menu-item {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  background: var(--c-card);
+}
+
+.home-menu-item .home-row {
+  margin-bottom: 0;
+}
+
+.home-menu-item .image-field,
+.home-menu-item .image-field__row,
+.home-menu-item .image-field__actions {
+  min-width: 0;
+}
+
+.home-menu-item .image-field__row {
+  flex-wrap: wrap;
+}
+
+.home-menu-item .image-field__actions {
+  flex: 1 1 160px;
+}
+
 .home-row--menu .ant-select {
   width: 100%;
+}
+
+@media (max-width: 800px) {
+  .home-row--menu {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-row--head.home-row--menu {
+    display: none;
+  }
 }
 
 .home-row--head {

@@ -6,7 +6,7 @@ import { ErrorAlert } from "../ui.tsx";
 import { ImageField } from "./ImageField.tsx";
 import { useTr } from "./language.tsx";
 
-type MenuItem = { label: string; link_type: LinkType; href: string };
+type MenuItem = { label: string; link_type: LinkType; href: string; image_key: string | null; logo_url: string | null };
 
 type LinkType = "page" | "blank" | "none";
 
@@ -108,6 +108,8 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
       label: item.label,
       link_type: item.link_type ?? (looksExternal(item.href) ? "blank" : "page"),
       href: item.href,
+      image_key: item.image_key ?? null,
+      logo_url: item.logo_url ?? null,
     }));
     const nextBanners = page.banners.map((item) => ({
       id: item.id,
@@ -197,7 +199,12 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
       const page = await api<HomePage>("/api/v1/admin/home", {
         method: "PUT",
         body: {
-          menu: menu.map((item) => ({ label: item.label.trim(), link_type: item.link_type, href: item.link_type === "none" ? "" : item.href.trim() })),
+          menu: menu.map((item) => ({
+            label: item.label.trim(),
+            link_type: item.link_type,
+            href: item.link_type === "none" ? "" : item.href.trim(),
+            image_key: item.image_key,
+          })),
           banners: banners.map((item) => ({
             eyebrow: item.eyebrow.trim(),
             title: item.title.trim(),
@@ -254,7 +261,7 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
           <header>
             <Typography.Title level={5}>{tr("Menu", "菜单")}</Typography.Title>
             {props.canWrite ? (
-              <Button size="small" disabled={loading || menu.length >= 12} onClick={() => changeMenu([...menu, { label: "", link_type: "page", href: "/" }])}>
+              <Button size="small" disabled={loading || menu.length >= 12} onClick={() => changeMenu([...menu, { label: "", link_type: "page", href: "/", image_key: null, logo_url: null }])}>
                 {tr("Thêm mục", "添加项")}
               </Button>
             ) : null}
@@ -269,28 +276,40 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
             </div>
           ) : null}
           {menu.map((item, index) => (
-            <article key={`menu-${index}`} className="home-row home-row--menu">
-              <Input value={item.label} maxLength={40} placeholder={tr("Tên mục", "名称")} disabled={!props.canWrite || loading} onChange={(event) => updateMenu(index, { label: event.target.value })} />
-              <LinkChoice
-                lined
-                linkType={item.link_type}
-                href={item.href}
-                disabled={!props.canWrite || loading}
-                onChange={(next) => updateMenu(index, next)}
-              />
-              {props.canWrite ? (
-                <div className="home-row__actions">
-                  <Button size="small" disabled={index === 0} onClick={() => changeMenu(move(menu, index, -1))}>
-                    {tr("Lên", "上移")}
-                  </Button>
-                  <Button size="small" disabled={index === menu.length - 1} onClick={() => changeMenu(move(menu, index, 1))}>
-                    {tr("Xuống", "下移")}
-                  </Button>
-                  <Button size="small" danger onClick={() => changeMenu(menu.filter((_, itemIndex) => itemIndex !== index))}>
-                    {tr("Xóa", "删除")}
-                  </Button>
-                </div>
-              ) : null}
+            <article key={`menu-${index}`} className="home-menu-item">
+              <div className="home-row home-row--menu">
+                <Input value={item.label} maxLength={40} placeholder={tr("Tên mục", "名称")} disabled={!props.canWrite || loading} onChange={(event) => updateMenu(index, { label: event.target.value })} />
+                <LinkChoice
+                  lined
+                  linkType={item.link_type}
+                  href={item.href}
+                  disabled={!props.canWrite || loading}
+                  onChange={(next) => updateMenu(index, next)}
+                />
+                {props.canWrite ? (
+                  <div className="home-row__actions">
+                    <Button size="small" disabled={index === 0} onClick={() => changeMenu(move(menu, index, -1))}>
+                      {tr("Lên", "上移")}
+                    </Button>
+                    <Button size="small" disabled={index === menu.length - 1} onClick={() => changeMenu(move(menu, index, 1))}>
+                      {tr("Xuống", "下移")}
+                    </Button>
+                    <Button size="small" danger onClick={() => changeMenu(menu.filter((_, itemIndex) => itemIndex !== index))}>
+                      {tr("Xóa", "删除")}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              <div className="home-field">
+                <span>{tr("Logo", "标志")}</span>
+                <ImageField
+                  url={item.logo_url ?? ""}
+                  disabled={!props.canWrite || loading}
+                  onError={setError}
+                  onChange={(next) => updateMenu(index, { image_key: next.key, logo_url: next.url || null })}
+                />
+                <p className="page-note">{tr("PNG, JPEG, WebP hoặc GIF. Bỏ trống thì menu hiện tên mục.", "PNG、JPEG、WebP 或 GIF。留空则菜单显示名称。")}</p>
+              </div>
             </article>
           ))}
         </section>
