@@ -397,6 +397,7 @@ const AUDIT_FILTERS: { value: string; vi: string; zh: string }[] = [
   { value: "task.verify_account", vi: "Gắn tài khoản và chuyển đài", zh: "绑定账号并转移站点" },
   { value: "task.verify_reject", vi: "Báo không thuộc danh sách khuyến mãi", zh: "标记不属于优惠名单" },
   { value: "telegram.configure", vi: "Cấu hình bot Telegram", zh: "配置 Telegram 机器人" },
+  { value: "telegram.greeting", vi: "Đổi lời chào bot Telegram", zh: "修改 Telegram 机器人问候语" },
 ];
 
 const LOG_FILTERS: { value: string; vi: string; zh: string }[] = [
@@ -670,6 +671,9 @@ function describeAudit(row: AuditEvent, names: Map<string, string>, tr: Tr): str
     return summary.status === "disabled"
       ? tr(`Tắt bot Telegram${name}.`, `关闭 Telegram 机器人${name}。`)
       : tr(`Cấu hình bot Telegram${name}.`, `配置 Telegram 机器人${name}。`);
+  }
+  if (row.action === "telegram.greeting") {
+    return tr(`Đổi lời chào bot Telegram, ${numberOf(summary.greeting_chars)} ký tự.`, `已修改 Telegram 机器人问候语，${numberOf(summary.greeting_chars)} 个字符。`);
   }
   if (row.action === "auth.step_up" && row.outcome === "failure") {
     return tr("Mật khẩu xác nhận không đúng.", "确认密码不正确。");

@@ -11,6 +11,7 @@ type Bot = {
   status: "active" | "disabled";
   webhook_set: boolean;
   webhook_path: string;
+  greeting: string;
 };
 
 const TOKEN_PATTERN = /^\d{6,12}:[A-Za-z0-9_-]{30,64}$/;
@@ -25,6 +26,9 @@ export function TelegramBoard(props: { onUnauthorized: () => void; onMfaSetup: (
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [greeting, setGreeting] = useState("");
+  const [greetingError, setGreetingError] = useState<string | null>(null);
+  const [savingGreeting, setSavingGreeting] = useState(false);
 
   const failAuth = useCallback(
     (caught: ApiError) => {
@@ -44,6 +48,7 @@ export function TelegramBoard(props: { onUnauthorized: () => void; onMfaSetup: (
   const load = useCallback(async () => {
     const result = await api<Bot>("/api/v1/admin/telegram");
     setBot(result);
+    setGreeting(result.greeting);
     setEnabled(result.configured ? result.status === "active" : true);
     setError(null);
   }, []);
@@ -84,6 +89,7 @@ export function TelegramBoard(props: { onUnauthorized: () => void; onMfaSetup: (
     try {
       const saved = await api<Bot>("/api/v1/admin/telegram", { method: "PUT", body: { token: value, enabled } });
       setBot(saved);
+      setGreeting(saved.greeting);
       setToken("");
       setEnabled(saved.status === "active");
       setNotice(savedMessage(saved, tr));
@@ -94,6 +100,31 @@ export function TelegramBoard(props: { onUnauthorized: () => void; onMfaSetup: (
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function saveGreeting() {
+    const value = greeting.trim();
+    if (value.length === 0 || value.length > 1000) {
+      setGreetingError(tr("Lời chào từ 1 đến 1000 ký tự", "问候语为 1 到 1000 个字符"));
+      return;
+    }
+    setGreetingError(null);
+    setSavingGreeting(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const saved = await api<Bot>("/api/v1/admin/telegram/greeting", { method: "PUT", body: { greeting: value } });
+      setBot(saved);
+      setGreeting(saved.greeting);
+      setNotice(tr("Đã lưu lời chào. Khách mới sẽ nhận câu này.", "问候语已保存。新客户将收到这句话。"));
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không lưu được lời chào", "无法保存问候语"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setSavingGreeting(false);
     }
   }
 
@@ -146,6 +177,27 @@ export function TelegramBoard(props: { onUnauthorized: () => void; onMfaSetup: (
           <Button type="primary" htmlType="submit" loading={saving} disabled={token.trim().length === 0}>
             {tr("Lưu bot", "保存机器人")}
           </Button>
+        </Form>
+        <Form layout="vertical" requiredMark={false} onFinish={() => void saveGreeting()} style={{ marginTop: 20 }}>
+          <Form.Item
+            label={tr("Lời chào khi khách chưa gửi tài khoản", "客户尚未发送账号时的问候语")}
+            validateStatus={greetingError ? "error" : ""}
+            help={greetingError || tr("Bot gửi câu này khi khách bắt đầu chat hoặc nhắn chưa đúng tên tài khoản.", "客户开始聊天或发送的内容不是账号时，机器人发送这句话。")}
+          >
+            <Input.TextArea
+              value={greeting}
+              rows={4}
+              maxLength={1000}
+              onChange={(event) => {
+                setGreeting(event.target.value);
+                setGreetingError(null);
+              }}
+            />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" disabled={savingGreeting || !bot?.configured || greeting.trim().length === 0}>
+            {tr("Lưu lời chào", "保存问候语")}
+          </Button>
+          {bot && !bot.configured ? <p className="page-note">{tr("Lưu bot trước khi đổi lời chào.", "请先保存机器人，再修改问候语。")}</p> : null}
         </Form>
         <p className="page-note">
           {tr("Bật bot cần địa chỉ https công khai của API thì Telegram mới gửi tin vào. Tắt bot sẽ gỡ webhook. Khách nhắn bot thì hội thoại vào cùng hàng chờ với chat web.", "开启机器人需要 API 的公网 https 地址，Telegram 才能把消息发进来。关闭机器人会移除 webhook。客户给机器人发消息后，会话会进入与网页聊天相同的队列。")}
