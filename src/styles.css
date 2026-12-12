@@ -1519,7 +1519,7 @@ a {
 
 .home-banner {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 132px;
+  grid-template-columns: minmax(0, 1fr) 188px;
   gap: 8px;
   margin-bottom: 8px;
   padding: 8px;
@@ -1545,9 +1545,49 @@ a {
 
 .home-banner__side {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   align-content: start;
   min-width: 0;
+}
+
+.home-banner__side .image-field--compact .image-field__row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.home-banner__side .image-field--compact .image-field__preview {
+  width: 100%;
+  height: 84px;
+}
+
+.home-banner__side .image-field--compact .image-field__preview span {
+  max-width: 100%;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.home-banner__side .image-field--compact .image-field__preview img {
+  object-fit: contain;
+  background: var(--c-sunken);
+}
+
+.home-banner__side .image-field--compact .image-field__actions {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.home-banner__side .home-row__actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.home-banner__side .home-row__actions .ant-btn {
+  width: 100%;
+  padding-inline: 0;
+  font-size: 12px;
 }
 
 @media (max-width: 1100px) {
@@ -1559,6 +1599,10 @@ a {
   .home-menu__head,
   .home-menu__line {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-banner__side {
+    width: min(100%, 188px);
   }
 
   .home-menu__head {

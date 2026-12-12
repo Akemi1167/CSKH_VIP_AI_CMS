@@ -3,7 +3,7 @@ import { Button, DatePicker, Drawer, Segmented, Select, Table, Typography } from
 import type { TableColumnsType } from "antd";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { careChoices, careLabelName, formatStamp } from "../copy.ts";
 import type { Staff } from "../types.ts";
@@ -278,6 +278,7 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
   const [thread, setThread] = useState<HistoryChat | null>(null);
   const [threadOpen, setThreadOpen] = useState(false);
   const [threadLoading, setThreadLoading] = useState(false);
+  const openingChat = useRef(false);
 
   const failAuth = useCallback(
     (caught: ApiError) => {
@@ -385,6 +386,10 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
   }
 
   async function openHistoryChat(row: HistoryItem) {
+    if (openingChat.current) {
+      return;
+    }
+    openingChat.current = true;
     setThreadOpen(true);
     setThread(null);
     setThreadLoading(true);
@@ -406,6 +411,7 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
         setError(problem);
       }
     } finally {
+      openingChat.current = false;
       setThreadLoading(false);
     }
   }
