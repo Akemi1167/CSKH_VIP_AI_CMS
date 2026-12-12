@@ -27,7 +27,9 @@ type HistoryItem = {
   actor_name: string | null;
   created_at: string;
   task_id?: string | null;
+  flow?: CareFlow[];
 };
+type CareFlow = { name: string; at: string };
 type Personal = { day: string; from?: string; to?: string; touched: number; callbacks: number; success: number };
 type DateMode = "all" | "day" | "range";
 
@@ -277,6 +279,7 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
   const [error, setError] = useState<ApiError | null>(null);
   const [quick, setQuick] = useState(false);
   const [thread, setThread] = useState<HistoryChat | null>(null);
+  const [threadFlow, setThreadFlow] = useState<CareFlow[]>([]);
   const [threadOpen, setThreadOpen] = useState(false);
   const [threadLoading, setThreadLoading] = useState(false);
   const openingChat = useRef(false);
@@ -365,7 +368,7 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
       }
       const result = await api<{ items: HistoryItem[] }>(`/api/v1/care/history?${historyQuery(undefined, label, props.canPickStaff ? staffId : "", 5000, span?.from, span?.to)}`);
       saveCsv("lich-su-cham-soc.csv", [
-        [tr("Lúc", "时间"), tr("Tài khoản", "账号"), tr("Trang", "站点"), tr("Nhãn", "标签"), tr("Điểm", "点数"), tr("Ghi chú", "备注"), tr("Người ghi", "记录人")],
+        [tr("Lúc", "时间"), tr("Tài khoản", "账号"), tr("Trang", "站点"), tr("Nhãn", "标签"), tr("Điểm", "点数"), tr("Ghi chú", "备注"), tr("Người ghi", "记录人"), tr("Luồng", "流转")],
         ...result.items.map((row) => [
           formatStamp(row.created_at),
           row.game_account || row.customer_ref,
@@ -374,6 +377,7 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
           row.points ? formatPoints(row.points) : "",
           row.note,
           row.actor_name || "",
+          row.flow?.map((step) => step.name).join(" → ") || "",
         ]),
       ]);
     } catch (caught) {
@@ -393,6 +397,7 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
     openingChat.current = true;
     setThreadOpen(true);
     setThread(null);
+    setThreadFlow(row.flow ?? []);
     setThreadLoading(true);
     setError(null);
     try {
@@ -495,8 +500,10 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
         onClose={() => {
           setThreadOpen(false);
           setThread(null);
+          setThreadFlow([]);
         }}
       >
+        <CareFlowList steps={threadFlow} />
         <div className="chat-thread quick-chat__thread">
           {threadLoading ? <p className="chat-empty">{tr("Đang mở hội thoại…", "正在打开会话…")}</p> : null}
           {!threadLoading && thread && thread.messages.length === 0 ? <p className="chat-empty">{tr("Chưa có tin nhắn.", "还没有消息。")}</p> : null}
@@ -627,6 +634,26 @@ type HistoryChat = {
   messages: { id: string; sender_type: string; body: string; created_at: string; has_image?: boolean; image_url?: string }[];
 };
 
+function CareFlowList(props: { steps: CareFlow[] }) {
+  const tr = useTr();
+  if (props.steps.length === 0) {
+    return null;
+  }
+  return (
+    <section className="care-flow">
+      <p>{tr("Luồng giữ hội thoại", "会话流转")}</p>
+      <ol>
+        {props.steps.map((step, index) => (
+          <li key={`${step.at}|${index}`}>
+            <strong>{step.name}</strong>
+            <time>{formatStamp(step.at)}</time>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText: string; paged?: boolean; onOpen?: (row: HistoryItem) => void }) {
   const tr = useTr();
   const columns: TableColumnsType<HistoryItem> = [
@@ -637,6 +664,12 @@ function HistoryTable(props: { loading: boolean; items: HistoryItem[]; emptyText
     { title: tr("Điểm", "点数"), dataIndex: "points", width: 110, align: "right", render: (value: number | null) => (value ? formatPoints(value) : "—") },
     { title: tr("Ghi chú", "备注"), dataIndex: "note", ellipsis: true },
     { title: tr("Người ghi", "记录人"), dataIndex: "actor_name", width: 140, render: (value: string | null) => value || "—" },
+    {
+      title: tr("Luồng", "流转"),
+      width: 220,
+      ellipsis: true,
+      render: (_, row) => (row.flow && row.flow.length > 0 ? row.flow.map((step) => step.name).join(" → ") : "—"),
+    },
   ];
   return (
     <Table
