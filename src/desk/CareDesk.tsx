@@ -26,6 +26,7 @@ type HistoryItem = {
   callback_at: string | null;
   actor_name: string | null;
   created_at: string;
+  task_id?: string | null;
 };
 type Personal = { day: string; from?: string; to?: string; touched: number; callbacks: number; success: number };
 type DateMode = "all" | "day" | "range";
@@ -395,8 +396,11 @@ export function CareHistoryBoard(props: { canPickStaff: boolean; onUnauthorized:
     setThreadLoading(true);
     setError(null);
     try {
-      const listed = await api<{ items: { task_id: string | null }[] }>(`/api/v1/care/history/chats?customer_ref=${encodeURIComponent(row.customer_ref)}&page=1`);
-      const taskId = listed.items[0]?.task_id;
+      let taskId = row.task_id ?? null;
+      if (!taskId) {
+        const listed = await api<{ items: { task_id: string | null }[] }>(`/api/v1/care/history/chats?customer_ref=${encodeURIComponent(row.customer_ref)}&page=1`);
+        taskId = listed.items[0]?.task_id ?? null;
+      }
       if (!taskId) {
         setThreadOpen(false);
         setError(new ApiError(404, "not_found", tr("Dòng này chưa có hội thoại.", "这一行还没有会话。"), ""));
