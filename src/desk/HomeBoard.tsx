@@ -25,21 +25,39 @@ type Banner = {
   image_url: string | null;
 };
 
-type DecorName = "menu_bg_pc" | "menu_bg_mobile" | "lantern_left_pc" | "lantern_right_pc" | "lantern_left_mobile" | "lantern_right_mobile";
+type DecorName = "page_bg_pc" | "page_bg_mobile" | "menu_bg_pc" | "menu_bg_mobile" | "lantern_left_pc" | "lantern_right_pc" | "lantern_left_mobile" | "lantern_right_mobile";
 
 type DecorSlot = { key: string | null; url: string | null };
 
-const DECOR_FIELDS: { name: DecorName; vi: string; zh: string }[] = [
-  { name: "menu_bg_pc", vi: "Nền menu máy tính", zh: "电脑菜单背景" },
-  { name: "menu_bg_mobile", vi: "Nền menu điện thoại", zh: "手机菜单背景" },
-  { name: "lantern_left_pc", vi: "Đèn góc trái máy tính", zh: "电脑左上角灯" },
-  { name: "lantern_right_pc", vi: "Đèn góc phải máy tính", zh: "电脑右上角灯" },
-  { name: "lantern_left_mobile", vi: "Đèn góc trái điện thoại", zh: "手机左上角灯" },
-  { name: "lantern_right_mobile", vi: "Đèn góc phải điện thoại", zh: "手机右上角灯" },
+const DECOR_GROUPS: { vi: string; zh: string; lead: { name: DecorName; vi: string; zh: string }; fields: { name: DecorName; vi: string; zh: string }[] }[] = [
+  {
+    vi: "Máy tính",
+    zh: "电脑",
+    lead: { name: "page_bg_pc", vi: "Nền trang", zh: "页面背景" },
+    fields: [
+      { name: "menu_bg_pc", vi: "Nền menu", zh: "菜单背景" },
+      { name: "lantern_left_pc", vi: "Đèn trái", zh: "左灯" },
+      { name: "lantern_right_pc", vi: "Đèn phải", zh: "右灯" },
+    ],
+  },
+  {
+    vi: "Điện thoại",
+    zh: "手机",
+    lead: { name: "page_bg_mobile", vi: "Nền trang", zh: "页面背景" },
+    fields: [
+      { name: "menu_bg_mobile", vi: "Nền menu", zh: "菜单背景" },
+      { name: "lantern_left_mobile", vi: "Đèn trái", zh: "左灯" },
+      { name: "lantern_right_mobile", vi: "Đèn phải", zh: "右灯" },
+    ],
+  },
 ];
+
+const DECOR_FIELDS = DECOR_GROUPS.flatMap((group) => [group.lead, ...group.fields]);
 
 function emptyDecor(): Record<DecorName, DecorSlot> {
   return {
+    page_bg_pc: { key: null, url: null },
+    page_bg_mobile: { key: null, url: null },
     menu_bg_pc: { key: null, url: null },
     menu_bg_mobile: { key: null, url: null },
     lantern_left_pc: { key: null, url: null },
@@ -221,6 +239,8 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
           notice: ticker.trim(),
           menu_bg_pc_key: decor.menu_bg_pc.key,
           menu_bg_mobile_key: decor.menu_bg_mobile.key,
+          page_bg_pc_key: decor.page_bg_pc.key,
+          page_bg_mobile_key: decor.page_bg_mobile.key,
           lantern_left_pc_key: decor.lantern_left_pc.key,
           lantern_right_pc_key: decor.lantern_right_pc.key,
           lantern_left_mobile_key: decor.lantern_left_mobile.key,
@@ -246,7 +266,7 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
           <Typography.Title level={3} className="page-header__title">
             {tr("Trang chủ", "首页")}
           </Typography.Title>
-          <Typography.Text type="secondary">{tr("Menu, banner và dải thông báo hiện trên trang chủ chat. Thứ tự trong danh sách là thứ tự hiển thị.", "显示在聊天首页的菜单、横幅和滚动通知。列表中的顺序就是显示顺序。")}</Typography.Text>
+          <Typography.Text type="secondary">{tr("Thứ tự trong danh sách là thứ tự trên trang chat.", "列表顺序就是聊天首页的显示顺序。")}</Typography.Text>
         </div>
         {props.canWrite ? (
           <Button type="primary" loading={saving} disabled={!dirty || loading} onClick={() => void save()}>
@@ -268,50 +288,51 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
           </header>
           {menu.length === 0 ? <Typography.Text type="secondary">{tr("Chưa có mục menu.", "还没有菜单项。")}</Typography.Text> : null}
           {menu.length > 0 ? (
-            <div className="home-row home-row--menu home-row--head">
-              <span>{tr("Tên mục", "名称")}</span>
-              <span>{tr("Kiểu chuyển hướng", "跳转方式")}</span>
-              <span>{tr("Đường dẫn", "路径")}</span>
-              <span />
+            <div className="home-menu">
+              <div className="home-menu__head">
+                <span>{tr("Logo", "标志")}</span>
+                <span>{tr("Tên mục", "名称")}</span>
+                <span>{tr("Kiểu", "方式")}</span>
+                <span>{tr("Đường dẫn", "路径")}</span>
+                <span />
+              </div>
+              {menu.map((item, index) => (
+                <div key={`menu-${index}`} className="home-menu__line">
+                  <ImageField
+                    compact
+                    url={item.logo_url ?? ""}
+                    disabled={!props.canWrite || loading}
+                    onError={setError}
+                    onChange={(next) => updateMenu(index, { image_key: next.key, logo_url: next.url || null })}
+                  />
+                  <Input value={item.label} maxLength={40} placeholder={tr("Tên mục", "名称")} disabled={!props.canWrite || loading} onChange={(event) => updateMenu(index, { label: event.target.value })} />
+                  <LinkChoice
+                    lined
+                    linkType={item.link_type}
+                    href={item.href}
+                    disabled={!props.canWrite || loading}
+                    onChange={(next) => updateMenu(index, next)}
+                  />
+                  {props.canWrite ? (
+                    <div className="home-row__actions">
+                      <Button size="small" disabled={index === 0} onClick={() => changeMenu(move(menu, index, -1))}>
+                        {tr("Lên", "上移")}
+                      </Button>
+                      <Button size="small" disabled={index === menu.length - 1} onClick={() => changeMenu(move(menu, index, 1))}>
+                        {tr("Xuống", "下移")}
+                      </Button>
+                      <Button size="small" danger onClick={() => changeMenu(menu.filter((_, itemIndex) => itemIndex !== index))}>
+                        {tr("Xóa", "删除")}
+                      </Button>
+                    </div>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+              ))}
             </div>
           ) : null}
-          {menu.map((item, index) => (
-            <article key={`menu-${index}`} className="home-menu-item">
-              <div className="home-row home-row--menu">
-                <Input value={item.label} maxLength={40} placeholder={tr("Tên mục", "名称")} disabled={!props.canWrite || loading} onChange={(event) => updateMenu(index, { label: event.target.value })} />
-                <LinkChoice
-                  lined
-                  linkType={item.link_type}
-                  href={item.href}
-                  disabled={!props.canWrite || loading}
-                  onChange={(next) => updateMenu(index, next)}
-                />
-                {props.canWrite ? (
-                  <div className="home-row__actions">
-                    <Button size="small" disabled={index === 0} onClick={() => changeMenu(move(menu, index, -1))}>
-                      {tr("Lên", "上移")}
-                    </Button>
-                    <Button size="small" disabled={index === menu.length - 1} onClick={() => changeMenu(move(menu, index, 1))}>
-                      {tr("Xuống", "下移")}
-                    </Button>
-                    <Button size="small" danger onClick={() => changeMenu(menu.filter((_, itemIndex) => itemIndex !== index))}>
-                      {tr("Xóa", "删除")}
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-              <div className="home-field">
-                <span>{tr("Logo", "标志")}</span>
-                <ImageField
-                  url={item.logo_url ?? ""}
-                  disabled={!props.canWrite || loading}
-                  onError={setError}
-                  onChange={(next) => updateMenu(index, { image_key: next.key, logo_url: next.url || null })}
-                />
-                <p className="page-note">{tr("PNG, JPEG, WebP hoặc GIF. Bỏ trống thì menu hiện tên mục.", "PNG、JPEG、WebP 或 GIF。留空则菜单显示名称。")}</p>
-              </div>
-            </article>
-          ))}
+          <p className="home-hint">{tr("Bỏ trống logo thì menu hiện tên mục.", "标志留空则菜单显示名称。")}</p>
         </section>
         <section>
           <header>
@@ -332,7 +353,6 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
                   setIntervalSeconds(typeof value === "number" ? Math.min(30, Math.max(2, Math.round(value))) : 5);
                 }}
               />
-              <p className="page-note">{tr("Mỗi banner đứng yên từng này giây rồi chuyển sang banner kế.", "每张横幅停留这么多秒后切换到下一张。")}</p>
             </div>
             <div className="home-field">
               <span>{tr("Thông báo chạy", "滚动通知")}</span>
@@ -340,35 +360,53 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
                 value={ticker}
                 maxLength={300}
                 rows={2}
-                placeholder={tr("Ví dụ: Bảo trì từ 1 giờ đến 3 giờ sáng.", "例如：凌晨 1 点至 3 点维护。")}
+                placeholder={tr("Ví dụ: Bảo trì từ 1 giờ đến 3 giờ sáng. Để trống thì không hiện.", "例如：凌晨 1 点至 3 点维护。留空则不显示。")}
                 disabled={!props.canWrite || loading}
                 onChange={(event) => {
                   setNotice(null);
                   setTicker(event.target.value);
                 }}
               />
-              <p className="page-note">{tr("Chữ chạy ngang trên trang chủ. Để trống thì không hiện.", "首页横向滚动的文字。留空则不显示。")}</p>
             </div>
-            <div className="home-decor">
-              {DECOR_FIELDS.map((field) => (
-                <div className="home-field" key={field.name}>
-                  <span>{tr(field.vi, field.zh)}</span>
+          </div>
+          <div className="home-stages">
+            {DECOR_GROUPS.map((group) => (
+              <section key={group.vi} className="home-stage">
+                <h6>{tr(group.vi, group.zh)}</h6>
+                <div className="home-field">
+                  <span>{tr(group.lead.vi, group.lead.zh)}</span>
                   <ImageField
-                    url={decor[field.name].url ?? ""}
+                    compact
+                    url={decor[group.lead.name].url ?? ""}
                     disabled={!props.canWrite || loading}
                     onError={setError}
                     onChange={(next) => {
                       setNotice(null);
-                      setDecor((current) => ({ ...current, [field.name]: { key: next.key, url: next.url || null } }));
+                      setDecor((current) => ({ ...current, [group.lead.name]: { key: next.key, url: next.url || null } }));
                     }}
                   />
-                  <p className="page-note">
-                    {tr("PNG, JPEG, WebP hoặc GIF, tối đa 5 MB. Bỏ trống thì giữ nền hiện tại.", "PNG、JPEG、WebP 或 GIF，最大 5 MB。留空则保持现有背景。")}
-                  </p>
                 </div>
-              ))}
-            </div>
+                <div className="home-stage__slots">
+                  {group.fields.map((field) => (
+                    <div className="home-field" key={field.name}>
+                      <span>{tr(field.vi, field.zh)}</span>
+                      <ImageField
+                        compact
+                        url={decor[field.name].url ?? ""}
+                        disabled={!props.canWrite || loading}
+                        onError={setError}
+                        onChange={(next) => {
+                          setNotice(null);
+                          setDecor((current) => ({ ...current, [field.name]: { key: next.key, url: next.url || null } }));
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
           </div>
+          <p className="home-hint">{tr("Bỏ trống nền trang, nền menu hoặc đèn thì trang giữ ảnh đang có.", "页面背景、菜单背景或灯笼留空则保持现有图片。")}</p>
         </section>
         <section>
           <header>
@@ -381,79 +419,86 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
           </header>
           {banners.length === 0 ? <Typography.Text type="secondary">{tr("Chưa có banner.", "还没有横幅。")}</Typography.Text> : null}
           {banners.map((item, index) => (
-            <article key={`banner-${index}`} className="home-row home-row--banner">
-              <Input value={item.eyebrow} maxLength={40} placeholder={tr("Nhãn nhỏ", "小标签")} disabled={!props.canWrite || loading} onChange={(event) => updateBanner(index, { eyebrow: event.target.value })} />
-              <div className="home-field">
-                <span>{tr("Tiêu đề", "标题")}</span>
-                <div className="home-color-row">
-                  <Input
-                    value={item.title}
-                    maxLength={120}
-                    placeholder={tr("Tiêu đề", "标题")}
-                    style={{ color: item.title_color }}
+            <article key={`banner-${index}`} className="home-banner">
+              <div className="home-banner__fields">
+                <Input value={item.eyebrow} maxLength={40} placeholder={tr("Nhãn nhỏ", "小标签")} disabled={!props.canWrite || loading} onChange={(event) => updateBanner(index, { eyebrow: event.target.value })} />
+                <Input value={item.action_label} maxLength={40} placeholder={tr("Chữ trên nút", "按钮文字")} disabled={!props.canWrite || loading} onChange={(event) => updateBanner(index, { action_label: event.target.value })} />
+                <div className="home-field">
+                  <span>{tr("Tiêu đề", "标题")}</span>
+                  <div className="home-color-row">
+                    <Input
+                      value={item.title}
+                      maxLength={120}
+                      placeholder={tr("Tiêu đề", "标题")}
+                      style={{ color: item.title_color }}
+                      disabled={!props.canWrite || loading}
+                      onChange={(event) => updateBanner(index, { title: event.target.value })}
+                    />
+                    <ColorPicker
+                      value={item.title_color}
+                      disabled={!props.canWrite || loading}
+                      disabledAlpha
+                      format="hex"
+                      onChange={(color) => updateBanner(index, { title_color: pickedColor(color.toHexString(), TITLE_COLOR) })}
+                    />
+                  </div>
+                </div>
+                <div className="home-field">
+                  <span>{tr("Nội dung", "内容")}</span>
+                  <div className="home-color-row">
+                    <Input.TextArea
+                      value={item.body}
+                      maxLength={400}
+                      rows={2}
+                      placeholder={tr("Nội dung", "内容")}
+                      style={{ color: item.body_color }}
+                      disabled={!props.canWrite || loading}
+                      onChange={(event) => updateBanner(index, { body: event.target.value })}
+                    />
+                    <ColorPicker
+                      value={item.body_color}
+                      disabled={!props.canWrite || loading}
+                      disabledAlpha
+                      format="hex"
+                      onChange={(color) => updateBanner(index, { body_color: pickedColor(color.toHexString(), BODY_COLOR) })}
+                    />
+                  </div>
+                </div>
+                <div className="home-banner__link">
+                  <LinkChoice
+                    linkType={item.link_type}
+                    href={item.href}
                     disabled={!props.canWrite || loading}
-                    onChange={(event) => updateBanner(index, { title: event.target.value })}
-                  />
-                  <ColorPicker
-                    value={item.title_color}
-                    disabled={!props.canWrite || loading}
-                    disabledAlpha
-                    format="hex"
-                    onChange={(color) => updateBanner(index, { title_color: pickedColor(color.toHexString(), TITLE_COLOR) })}
+                    onChange={(next) => updateBanner(index, next)}
                   />
                 </div>
               </div>
-              <div className="home-field">
-                <span>{tr("Nội dung", "内容")}</span>
-                <div className="home-color-row">
-                  <Input.TextArea
-                    value={item.body}
-                    maxLength={400}
-                    rows={2}
-                    placeholder={tr("Nội dung", "内容")}
-                    style={{ color: item.body_color }}
-                    disabled={!props.canWrite || loading}
-                    onChange={(event) => updateBanner(index, { body: event.target.value })}
-                  />
-                  <ColorPicker
-                    value={item.body_color}
-                    disabled={!props.canWrite || loading}
-                    disabledAlpha
-                    format="hex"
-                    onChange={(color) => updateBanner(index, { body_color: pickedColor(color.toHexString(), BODY_COLOR) })}
-                  />
-                </div>
-              </div>
-              <Input value={item.action_label} maxLength={40} placeholder={tr("Chữ trên nút", "按钮文字")} disabled={!props.canWrite || loading} onChange={(event) => updateBanner(index, { action_label: event.target.value })} />
-              <LinkChoice
-                linkType={item.link_type}
-                href={item.href}
-                disabled={!props.canWrite || loading}
-                onChange={(next) => updateBanner(index, next)}
-              />
-              <ImageField
-                url={item.image_url ?? ""}
-                disabled={!props.canWrite || loading}
-                onChange={(next) => updateBanner(index, { image_id: null, image_key: next.key, image_url: next.url || null })}
-                onError={(problem) => {
-                  if (!failAuth(problem)) {
-                    setError(problem);
-                  }
-                }}
-              />
-              {props.canWrite ? (
-                <div className="home-row__actions">
-                  <Button size="small" disabled={index === 0} onClick={() => changeBanners(move(banners, index, -1))}>
-                    {tr("Lên", "上移")}
-                  </Button>
-                  <Button size="small" disabled={index === banners.length - 1} onClick={() => changeBanners(move(banners, index, 1))}>
-                    {tr("Xuống", "下移")}
-                  </Button>
-                  <Button size="small" danger onClick={() => changeBanners(banners.filter((_, itemIndex) => itemIndex !== index))}>
-                    {tr("Xóa", "删除")}
-                  </Button>
-                </div>
-              ) : null}
+              <aside className="home-banner__side">
+                <ImageField
+                  compact
+                  url={item.image_url ?? ""}
+                  disabled={!props.canWrite || loading}
+                  onChange={(next) => updateBanner(index, { image_id: null, image_key: next.key, image_url: next.url || null })}
+                  onError={(problem) => {
+                    if (!failAuth(problem)) {
+                      setError(problem);
+                    }
+                  }}
+                />
+                {props.canWrite ? (
+                  <div className="home-row__actions">
+                    <Button size="small" disabled={index === 0} onClick={() => changeBanners(move(banners, index, -1))}>
+                      {tr("Lên", "上移")}
+                    </Button>
+                    <Button size="small" disabled={index === banners.length - 1} onClick={() => changeBanners(move(banners, index, 1))}>
+                      {tr("Xuống", "下移")}
+                    </Button>
+                    <Button size="small" danger onClick={() => changeBanners(banners.filter((_, itemIndex) => itemIndex !== index))}>
+                      {tr("Xóa", "删除")}
+                    </Button>
+                  </div>
+                ) : null}
+              </aside>
             </article>
           ))}
         </section>
