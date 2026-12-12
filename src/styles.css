@@ -1426,7 +1426,7 @@ a {
 
 .home-editor {
   display: grid;
-  gap: 20px;
+  gap: 14px;
 }
 
 .home-settings {
@@ -1486,28 +1486,28 @@ a {
 
 .home-menu {
   display: grid;
-  gap: 8px;
+  gap: 4px;
 }
 
 .home-menu__head,
 .home-menu__line {
   display: grid;
-  grid-template-columns: minmax(148px, 188px) minmax(110px, 160px) 132px minmax(120px, 1fr) auto;
-  gap: 8px;
+  grid-template-columns: 112px minmax(88px, 132px) 124px minmax(0, 1fr) auto;
+  gap: 6px;
   align-items: center;
 }
 
 .home-menu__head {
-  padding: 0 8px;
+  padding: 0 6px;
   color: var(--c-subtle);
   font-size: 12px;
 }
 
 .home-menu__line {
   min-width: 0;
-  padding: 8px;
+  padding: 4px 6px;
   border: 1px solid var(--c-border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--c-card);
 }
 
@@ -1519,12 +1519,12 @@ a {
 
 .home-banner {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 168px;
-  gap: 12px;
-  margin-bottom: 10px;
-  padding: 12px;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px;
   border: 1px solid var(--c-border);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--c-card);
 }
 
@@ -1687,15 +1687,15 @@ a {
 }
 
 .image-field--compact .image-field__row {
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 4px;
   align-items: center;
 }
 
 .image-field--compact .image-field__preview {
-  width: 72px;
-  height: 40px;
-  border-radius: 8px;
+  width: 48px;
+  height: 28px;
+  border-radius: 6px;
 }
 
 .image-field--compact .image-field__preview img {
@@ -1705,9 +1705,15 @@ a {
 
 .image-field--compact .image-field__actions {
   display: flex;
-  flex: 1 1 auto;
-  gap: 6px;
+  flex: 0 0 auto;
+  gap: 4px;
   min-width: 0;
+}
+
+.image-field--compact .image-field__actions .ant-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
 }
 
 .image-field--compact .image-field__clear {
@@ -1810,8 +1816,9 @@ a {
   overflow: hidden;
   border: 1px solid var(--c-border);
   border-radius: 14px;
-  background: rgb(14 16 22 / 96%);
-  box-shadow: 0 16px 40px rgb(0 0 0 / 35%);
+  background: var(--c-card);
+  color: var(--c-fg);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 18%);
 }
 
 .upload-bar__body {
@@ -1840,8 +1847,14 @@ a {
   padding: 8px 10px;
   border: 1px solid var(--c-border);
   border-radius: 8px;
-  color: var(--c-preview);
+  background: var(--c-elevated);
+  color: var(--c-fg);
   font-size: 12px;
+}
+
+.upload-bar li em {
+  color: var(--c-fg);
+  font-style: normal;
 }
 
 .upload-bar li span {

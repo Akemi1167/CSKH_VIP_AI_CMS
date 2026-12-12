@@ -359,7 +359,8 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
               <Input.TextArea
                 value={ticker}
                 maxLength={300}
-                rows={2}
+                rows={1}
+                autoSize={{ minRows: 1, maxRows: 2 }}
                 placeholder={tr("Ví dụ: Bảo trì từ 1 giờ đến 3 giờ sáng. Để trống thì không hiện.", "例如：凌晨 1 点至 3 点维护。留空则不显示。")}
                 disabled={!props.canWrite || loading}
                 onChange={(event) => {
@@ -449,7 +450,8 @@ export function HomeBoard(props: { canWrite: boolean; onUnauthorized: () => void
                     <Input.TextArea
                       value={item.body}
                       maxLength={400}
-                      rows={2}
+                      rows={1}
+                      autoSize={{ minRows: 1, maxRows: 2 }}
                       placeholder={tr("Nội dung", "内容")}
                       style={{ color: item.body_color }}
                       disabled={!props.canWrite || loading}
