@@ -1,5 +1,5 @@
-import { MessageOutlined, PictureOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Alert, Button, Drawer, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
+import { MessageOutlined, PictureOutlined, ReloadOutlined, RobotOutlined } from "@ant-design/icons";
+import { Alert, Button, Drawer, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, toApiUrl } from "../api.ts";
@@ -19,6 +19,29 @@ import { showReadMark, withRead } from "../readMark.ts";
 import type { LiveChatMessage } from "./staffChat.ts";
 
 type TaskStatus = "QUEUED" | "ASSIGNED" | "IN_PROGRESS" | "WAITING_CUSTOMER" | "COMPLETED" | "CANCELLED";
+
+type TaskAiState = {
+  task_id: string;
+  dify_enabled: boolean;
+  auto_reply_enabled: boolean;
+  copilot_enabled: boolean;
+  ai_enabled: boolean;
+  auto_reply_count: number;
+  max_auto_replies: number;
+  handoff_reason: string | null;
+};
+
+type TaskAiSuggestion = {
+  answer: string;
+  usage: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+    total_price: number;
+    currency: string;
+  };
+  latency_ms: number;
+};
 
 type TaskRow = {
   id: string;
@@ -200,6 +223,10 @@ export function WorkBoard(props: {
   const lastSentRef = useRef({ body: "", at: 0 });
   const [careNote, setCareNote] = useState("");
   const [promo, setPromo] = useState<{ customerId: string; points: number | null } | null>(null);
+  const [aiState, setAiState] = useState<TaskAiState | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiSuggestBusy, setAiSuggestBusy] = useState(false);
+  const [aiSuggestHint, setAiSuggestHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -701,6 +728,8 @@ export function WorkBoard(props: {
       if (chatLayout && chatLive) {
         const ack = await sendStaffReply({ task_id: taskId, version, body: text, care_note: note });
         writeReply("");
+        setAiSuggestHint(null);
+        setAiState((prev) => (prev ? { ...prev, ai_enabled: false, handoff_reason: "staff_replied" } : prev));
         setDetail((current) => {
           if (!current || current.id !== taskId) {
             return current;
@@ -716,6 +745,8 @@ export function WorkBoard(props: {
         method: "POST",
         body: { version, body: text, care_label: "da_lien_he_lai", care_note: note },
       });
+      setAiSuggestHint(null);
+      setAiState((prev) => (prev ? { ...prev, ai_enabled: false, handoff_reason: "staff_replied" } : prev));
       writeReply("");
       photo.clear();
       await load(status, assigneeId);
@@ -922,6 +953,82 @@ export function WorkBoard(props: {
   const canPull = Boolean(canMove && props.scope === "team" && detail && detail.assignee_user_id !== props.selfId);
   const promoForMember = promo && detail?.member?.id === promo.customerId ? promo : null;
   const showPromo = Boolean(detail?.member?.id && (canHandle || props.canEditPromotion));
+
+  useEffect(() => {
+    if (!chatLayout || !detail?.id) {
+      setAiState(null);
+      setAiSuggestHint(null);
+      return;
+    }
+    let ignore = false;
+    setAiSuggestHint(null);
+    void api<TaskAiState>(`/api/v1/tasks/${detail.id}/ai-state`)
+      .then((state) => {
+        if (!ignore) {
+          setAiState(state);
+        }
+      })
+      .catch(() => {
+        if (!ignore) {
+          setAiState(null);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [chatLayout, detail?.id]);
+
+  async function toggleTaskAi(next: boolean) {
+    if (!detail || aiBusy) {
+      return;
+    }
+    setAiBusy(true);
+    setError(null);
+    try {
+      const updated = await api<TaskAiState>(`/api/v1/tasks/${detail.id}/ai-state`, {
+        method: "PUT",
+        body: { ai_enabled: next },
+      });
+      setAiState(updated);
+      toastOk(next ? tr("Đã bật AI tự trả lời hội thoại này.", "已开启此会话的 AI 自动回复。") : tr("Đã tắt AI tự trả lời (CSKH tiếp quản).", "已关闭此会话的 AI 自动回复（人工接管）。"));
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không đổi được trạng thái AI", "无法更改 AI 状态"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function requestAiSuggestion() {
+    if (!detail || aiSuggestBusy) {
+      return;
+    }
+    setAiSuggestBusy(true);
+    setError(null);
+    try {
+      const res = await api<TaskAiSuggestion>(`/api/v1/tasks/${detail.id}/ai-suggest`, {
+        method: "POST",
+        body: {},
+      });
+      writeReply(res.answer);
+      const sec = (res.latency_ms / 1000).toFixed(1);
+      setAiSuggestHint(
+        tr(
+          `Gợi ý AI: ${res.usage.total_tokens.toLocaleString("vi-VN")} tokens (In ${res.usage.prompt_tokens} / Out ${res.usage.completion_tokens}) · ${sec}s`,
+          `AI 建议：${res.usage.total_tokens.toLocaleString("vi-VN")} tokens（入 ${res.usage.prompt_tokens} / 出 ${res.usage.completion_tokens}）· ${sec}s`,
+        ),
+      );
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không lấy được gợi ý AI", "无法获取 AI 建议"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setAiSuggestBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!chatLayout) {
@@ -1200,6 +1307,21 @@ export function WorkBoard(props: {
                     </div>
                   </div>
                   <Space wrap>
+                    {aiState?.dify_enabled && aiState.auto_reply_enabled ? (
+                      <Tooltip
+                        title={
+                          aiState.ai_enabled
+                            ? tr(`AI đã tự trả lời ${aiState.auto_reply_count} lượt`, `AI 已自动回复 ${aiState.auto_reply_count} 次`)
+                            : tr(`AI đang tắt (${aiState.handoff_reason || "manual"})`, `AI 已关闭（${aiState.handoff_reason || "manual"}）`)
+                        }
+                      >
+                        <span className="ai-state-pill">
+                          <RobotOutlined />
+                          <span>AI</span>
+                          <Switch size="small" checked={aiState.ai_enabled} loading={aiBusy} disabled={!canHandle} onChange={(checked) => void toggleTaskAi(checked)} />
+                        </span>
+                      </Tooltip>
+                    ) : null}
                     <Button size="small" onClick={() => openDockChat(detail, true)}>
                       {tr("Cửa sổ", "窗口")}
                     </Button>
@@ -1267,6 +1389,7 @@ export function WorkBoard(props: {
                   })}
                 </div>
                 {error ? <p className="chat-compose__error">{error.message}</p> : null}
+                {aiSuggestHint ? <p className="ai-suggest-hint"><RobotOutlined /> {aiSuggestHint}</p> : null}
                 {canHandle && open ? (
                   <Form
                     className="chat-compose"
@@ -1321,6 +1444,17 @@ export function WorkBoard(props: {
                         }}
                       />
                     </label>
+                    {aiState?.dify_enabled && aiState.copilot_enabled ? (
+                      <Button
+                        icon={<RobotOutlined />}
+                        loading={aiSuggestBusy}
+                        disabled={busy}
+                        title={tr("Nhờ Dify soạn câu trả lời gợi ý", "调用 Dify 生成回复建议")}
+                        onClick={() => void requestAiSuggestion()}
+                      >
+                        {tr("Gợi ý AI", "AI 建议")}
+                      </Button>
+                    ) : null}
                     <Button type="primary" htmlType="submit" loading={busy} disabled={reply.trim().length === 0 && !photo.file}>
                       {tr("Gửi", "发送")}
                     </Button>
