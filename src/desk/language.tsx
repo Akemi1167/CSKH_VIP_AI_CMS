@@ -94,7 +94,7 @@ const PAGE_LABEL: Record<DeskPage, { vi: string; zh: string }> = {
   home: { vi: "Trang chủ", zh: "首页" },
   telegram: { vi: "Telegram", zh: "Telegram" },
   telegramContacts: { vi: "Liên hệ Telegram", zh: "Telegram 联系人" },
-  dify: { vi: "AI Dify", zh: "Dify AI" },
+  dify: { vi: "Trợ lý AI", zh: "AI 助手" },
   aiUsage: { vi: "Báo cáo Token AI", zh: "AI Token 报表" },
 };
 

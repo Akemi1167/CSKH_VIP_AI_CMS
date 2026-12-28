@@ -79,7 +79,7 @@ export const DESK_PATH: Record<DeskPage, string> = {
   home: "/trang-chu",
   telegram: "/telegram",
   telegramContacts: "/lien-he-telegram",
-  dify: "/ai-dify",
+  dify: "/tro-ly-ai",
   aiUsage: "/token-ai",
 };
 

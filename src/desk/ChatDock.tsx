@@ -541,7 +541,7 @@ export function ChatDock(props: {
                   icon={<RobotOutlined />}
                   loading={suggestingId === chat.task.id}
                   disabled={busyId === chat.task.id}
-                  title={tr("Gợi ý câu trả lời bằng AI Dify", "使用 Dify AI 生成建议回复")}
+                  title={tr("Gợi ý câu trả lời bằng AI", "使用 AI 生成建议回复")}
                   onClick={() => void suggestAi(chat.task.id)}
                 />
                 <Button type="primary" htmlType="submit" loading={busyId === chat.task.id} disabled={chat.draft.trim().length === 0 && !photos[chat.task.id]}>

@@ -1449,7 +1449,7 @@ export function WorkBoard(props: {
                         icon={<RobotOutlined />}
                         loading={aiSuggestBusy}
                         disabled={busy}
-                        title={tr("Nhờ Dify soạn câu trả lời gợi ý", "调用 Dify 生成回复建议")}
+                        title={tr("Tạo câu trả lời gợi ý bằng AI", "使用 AI 生成回复建议")}
                         onClick={() => void requestAiSuggestion()}
                       >
                         {tr("Gợi ý AI", "AI 建议")}

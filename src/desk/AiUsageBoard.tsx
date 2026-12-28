@@ -354,15 +354,15 @@ export function AiUsageBoard(props: {
           </Typography.Title>
           <Typography.Text type="secondary">
             {tr(
-              "Đo chính xác prompt_tokens, completion_tokens, tổng token, chi phí và độ trễ từ metadata.usage do Dify (Server 78) trả về. Giờ Việt Nam, tối đa 31 ngày.",
-              "精确统计 Dify（78 服务器）返回的 metadata.usage（输入/输出/总 Token、费用与延迟）。越南时间，最多 31 天。",
+              "Thống kê chính xác token đầu vào, token đầu ra, tổng token, chi phí ước tính và độ trễ của Trợ lý AI. Giờ Việt Nam, tối đa 31 ngày.",
+              "精确统计 AI 助手的输入/输出/总 Token、预估费用与响应延迟。越南时间，最多 31 天。",
             )}
           </Typography.Text>
         </div>
         <Space wrap>
           {props.canOpenConfig && props.onOpenConfig ? (
             <Button icon={<SettingOutlined />} onClick={props.onOpenConfig}>
-              {tr("Cấu hình AI Dify", "Dify AI 配置")}
+              {tr("Trợ lý AI", "AI 助手")}
             </Button>
           ) : null}
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
@@ -467,7 +467,7 @@ export function AiUsageBoard(props: {
             </p>
           </article>
           <article className="ai-kpi-card">
-            <p className="ai-kpi-card__label">{tr("Chi phí ước tính (Dify)", "预估费用（Dify）")}</p>
+            <p className="ai-kpi-card__label">{tr("Chi phí ước tính", "预估费用")}</p>
             <p className="ai-kpi-card__value">{fmtPrice(summary.total_price, currency)}</p>
             <p className="ai-kpi-card__sub">
               In: {fmtPrice(summary.prompt_price, currency)} · Out: {fmtPrice(summary.completion_price, currency)}
