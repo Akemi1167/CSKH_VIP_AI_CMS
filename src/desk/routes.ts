@@ -37,6 +37,8 @@ export type DeskPage =
   | "home"
   | "telegram"
   | "telegramContacts"
+  | "dify"
+  | "aiUsage"
   | "verify";
 
 export const DESK_PATH: Record<DeskPage, string> = {
@@ -77,6 +79,8 @@ export const DESK_PATH: Record<DeskPage, string> = {
   home: "/trang-chu",
   telegram: "/telegram",
   telegramContacts: "/lien-he-telegram",
+  dify: "/tro-ly-ai",
+  aiUsage: "/token-ai",
 };
 
 const PATH_PAGE = new Map<string, DeskPage>(Object.entries(DESK_PATH).map(([page, path]) => [path, page as DeskPage]));

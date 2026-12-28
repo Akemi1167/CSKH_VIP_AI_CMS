@@ -397,6 +397,7 @@ const AUDIT_FILTERS: { value: string; vi: string; zh: string }[] = [
   { value: "task.verify_account", vi: "Gắn tài khoản và chuyển đài", zh: "绑定账号并转移站点" },
   { value: "task.verify_reject", vi: "Báo không thuộc danh sách khuyến mãi", zh: "标记不属于优惠名单" },
   { value: "telegram.configure", vi: "Cấu hình bot Telegram", zh: "配置 Telegram 机器人" },
+  { value: "telegram.greeting", vi: "Đổi lời chào bot Telegram", zh: "修改 Telegram 机器人问候语" },
 ];
 
 const LOG_FILTERS: { value: string; vi: string; zh: string }[] = [
@@ -671,6 +672,9 @@ function describeAudit(row: AuditEvent, names: Map<string, string>, tr: Tr): str
       ? tr(`Tắt bot Telegram${name}.`, `关闭 Telegram 机器人${name}。`)
       : tr(`Cấu hình bot Telegram${name}.`, `配置 Telegram 机器人${name}。`);
   }
+  if (row.action === "telegram.greeting") {
+    return tr(`Đổi lời chào bot Telegram, ${numberOf(summary.greeting_chars)} ký tự.`, `已修改 Telegram 机器人问候语，${numberOf(summary.greeting_chars)} 个字符。`);
+  }
   if (row.action === "auth.step_up" && row.outcome === "failure") {
     return tr("Mật khẩu xác nhận không đúng.", "确认密码不正确。");
   }
@@ -725,9 +729,34 @@ function describeLog(row: SystemLog, tr: Tr): string {
   if (row.event === "campaign.sent") {
     const failed = numberOf(context.failed);
     const accepted = numberOf(context.accepted);
+    if (text(context.channel) === "ai_voice" && failed === 0) {
+      return tr(
+        `Đã đưa ${accepted} cuộc gọi sang Laaffic. Task vẫn hiện đang chạy. Từng cuộc gọi hiện ở Lịch sử gọi khi Laaffic báo về.`,
+        `已将 ${accepted} 个呼叫交给 Laaffic。任务仍显示进行中。Laaffic 回传后，每通电话会出现在通话记录。`,
+      );
+    }
     return failed > 0
       ? tr(`Gửi chiến dịch: ${accepted} thành công, ${failed} lỗi.`, `发送活动：成功 ${accepted}，失败 ${failed}。`)
       : tr(`Đã gửi ${accepted} tin chiến dịch.`, `已发送 ${accepted} 条活动消息。`);
+  }
+  if (row.event === "recording.archived") {
+    const stored = numberOf(context.stored);
+    const failed = numberOf(context.failed);
+    const expired = numberOf(context.expired);
+    const why = recordingReason(text(context.reason), tr);
+    if (failed > 0 && stored === 0) {
+      return tr(
+        `Không lưu được ${failed} file ghi âm${why}. File quá 3 ngày bị bỏ: ${expired}. Trên Lịch sử gọi vẫn nghe được bằng link tạm nếu Laaffic còn giữ file.`,
+        `有 ${failed} 个录音文件没能保存${why}。超过 3 天被放弃：${expired}。如果 Laaffic 还保留文件，通话记录里仍可用临时链接收听。`,
+      );
+    }
+    if (failed > 0) {
+      return tr(
+        `Lưu được ${stored} file ghi âm, còn ${failed} file chưa lưu${why}.`,
+        `已保存 ${stored} 个录音，还有 ${failed} 个未保存${why}。`,
+      );
+    }
+    return tr(`Đã lưu ${stored} file ghi âm.`, `已保存 ${stored} 个录音。`);
   }
   if (row.event === "provider.test") {
     return row.message;
@@ -1093,6 +1122,8 @@ function contextLabel(key: string, tr: Tr): string | null {
   if (key === "assigned") return tr("Đã giao", "已分配");
   if (key === "released") return tr("Đã trả hàng chờ", "已退回队列");
   if (key === "failed") return tr("Số lỗi", "失败数");
+  if (key === "stored") return tr("Đã lưu vào kho", "已存入库");
+  if (key === "expired") return tr("Quá hạn, không lưu", "过期未保存");
   if (key === "accepted") return tr("Đã gửi được", "已发送成功");
   if (key === "sent") return tr("Đã gửi", "已发送");
   if (key === "count") return tr("Số lượng", "数量");
@@ -1123,7 +1154,33 @@ function plainRows(record: Record<string, unknown>, tr: Tr): Array<{ label: stri
   });
 }
 
+function recordingReason(reason: string, tr: Tr): string {
+  if (!reason) {
+    return "";
+  }
+  const labels = reason.split(",").map((item) => recordingReasonLabel(item, tr));
+  return tr(`. Lý do: ${labels.join(", ")}`, `。原因：${labels.join("，")}`);
+}
+
+function recordingReasonLabel(reason: string, tr: Tr): string {
+  if (reason === "no_address") return tr("Laaffic không trả link file", "Laaffic 没有返回文件链接");
+  if (reason === "download_failed") return tr("tải file thất bại", "下载文件失败");
+  if (reason === "too_large") return tr("file lớn hơn 20 MB", "文件大于 20 MB");
+  if (reason === "not_audio") return tr("nội dung không phải file âm thanh", "内容不是音频文件");
+  if (reason === "bad_url") return tr("link file không hợp lệ", "文件链接无效");
+  if (reason === "store_rejected") return tr("kho ảnh từ chối file", "图片库拒绝了文件");
+  if (reason === "not_saved") return tr("không ghi được vào lịch sử", "没能写入通话记录");
+  if (reason === "store_failed") return tr("lỗi khi lưu kho", "保存到库时出错");
+  return reason;
+}
+
 function shownValue(key: string, value: unknown, tr: Tr): string {
+  if (key === "reason") {
+    return String(value)
+      .split(",")
+      .map((item) => recordingReasonLabel(item, tr))
+      .join(", ");
+  }
   if (key === "channel") {
     if (value === "ai_voice") {
       return tr("Gọi AI", "AI 呼叫");

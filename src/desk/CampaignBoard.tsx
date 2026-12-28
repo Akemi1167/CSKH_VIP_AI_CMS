@@ -26,6 +26,15 @@ type Campaign = {
   destination_url: string | null;
   max_attempts: number;
   created_at: string;
+  progress?: CampaignProgress;
+};
+
+type CampaignProgress = {
+  waiting_send: number;
+  sent: number;
+  connected: number;
+  missed: number;
+  unclear: number;
 };
 
 type Audience = { eligible: number; missing_consent: number; recent_send: number; listed: number };
@@ -45,7 +54,7 @@ function callResult(row: CallRow, tr: Tr): string {
     return tr("Chờ gọi lại", "待重呼");
   }
   if (row.status === "PROVIDER_ACCEPTED" || row.status === "SUBMITTED") {
-    return tr("Đang gọi", "呼叫中");
+    return tr("Đã gửi Laaffic, chờ báo cáo", "已发给 Laaffic，等待回传");
   }
   if (row.status === "QUEUED") {
     return tr("Đang chờ", "等待中");
@@ -65,7 +74,7 @@ function countLabel(channel: Channel, status: string, tr: Tr): string {
       return tr("Không kết nối", "未接通");
     }
     if (status === "PROVIDER_ACCEPTED" || status === "SUBMITTED") {
-      return tr("Đang gọi", "呼叫中");
+      return tr("Đã gửi, chờ báo cáo", "已发送，等待回传");
     }
   }
   return countText(status, tr);
@@ -79,6 +88,32 @@ function channelLabel(channel: Channel, tr: Tr): string {
     return "Telegram";
   }
   return tr("Gọi AI", "AI呼叫");
+}
+
+function voiceStage(row: Campaign, tr: Tr): string {
+  if (row.channel !== "ai_voice" || (row.status !== "RUNNING" && row.status !== "PAUSED")) {
+    return campaignStatusText(row.status, tr);
+  }
+  const progress = row.progress ?? { waiting_send: 0, sent: 0, connected: 0, missed: 0, unclear: 0 };
+  const waiting = progress.waiting_send + progress.sent + progress.unclear;
+  const done = progress.connected + progress.missed;
+  const paused = row.status === "PAUSED" ? tr("Tạm dừng. ", "已暂停。") : "";
+  if (waiting === 0 && done === 0) {
+    return `${paused}${campaignStatusText(row.status, tr)}`;
+  }
+  if (done === 0 && progress.sent > 0 && progress.waiting_send === 0) {
+    return tr(`${paused}Đã gửi Laaffic, chờ báo cáo (${progress.sent})`, `${paused}已发给 Laaffic，等待回传（${progress.sent}）`);
+  }
+  if (done === 0 && progress.sent > 0) {
+    return tr(`${paused}Đang gửi: ${progress.waiting_send} chờ, ${progress.sent} đã sang Laaffic`, `${paused}发送中：等待 ${progress.waiting_send}，已交给 Laaffic ${progress.sent}`);
+  }
+  if (done === 0) {
+    return tr(`${paused}Đang chờ gửi (${progress.waiting_send})`, `${paused}等待发送（${progress.waiting_send}）`);
+  }
+  if (waiting > 0) {
+    return tr(`${paused}Đã có một phần kết quả: ${progress.connected} nối, ${progress.missed} không nối`, `${paused}已有部分结果：接通 ${progress.connected}，未接通 ${progress.missed}`);
+  }
+  return tr(`${paused}Đã có kết quả: ${progress.connected} nối, ${progress.missed} không nối`, `${paused}已有结果：接通 ${progress.connected}，未接通 ${progress.missed}`);
 }
 
 function campaignStatusText(status: string, tr: Tr): string {
@@ -507,7 +542,7 @@ export function CampaignBoard(props: {
     props.voiceTasks
       ? { title: tr("Số lần", "次数"), dataIndex: "max_attempts", width: 90 }
       : { title: tr("Kênh", "渠道"), width: 120, dataIndex: "channel", render: (value: Channel) => channelLabel(value, tr) },
-    { title: tr("Trạng thái", "状态"), width: 130, dataIndex: "status", render: (value: string) => campaignStatusText(value, tr) },
+    { title: tr("Trạng thái", "状态"), width: props.voiceTasks ? 280 : 130, render: (_, row) => voiceStage(row, tr) },
     { title: tr("Tạo lúc", "创建时间"), width: 160, dataIndex: "created_at", render: (value: string) => formatStamp(value) },
   ];
 
@@ -707,7 +742,16 @@ export function CampaignBoard(props: {
                 {selected.dimension_id ? tr(` · chiều ${selected.dimension_id}`, ` · 维度 ${selected.dimension_id}`) : ""}
                 {tr(". Gọi tối đa ", "。最多呼叫 ")}
                 {selected.max_attempts || 1}
-                {tr(" lần. Ghi âm bật, nghe lại ở lịch sử cuộc gọi khi Laaffic báo về. Chỉ gọi hội viên đã đồng ý, không gồm kho data và nuôi SMS.", " 次。已开启录音，Laaffic 回传后可在通话记录中回听。只呼叫已同意的会员，不含数据集中库和短信养号。")}
+                {tr(" lần. Chỉ gọi hội viên đã đồng ý, không gồm kho data và nuôi SMS.", " 次。只呼叫已同意的会员，不含数据集中库和短信养号。")}
+              </p>
+            ) : null}
+            {selected.channel === "ai_voice" && selected.status !== "DRAFT" ? (
+              <p className="page-note">
+                {voiceStage(selected, tr)}
+                {tr(
+                  ". Bấm Xem kết quả để thấy từng hội viên. Trang Lịch sử gọi chỉ có cuộc gọi sau khi Laaffic báo về. File ghi âm được lưu sau đó; chưa lưu thì nghe bằng link tạm.",
+                  "。点查看结果可看每位会员。通话记录页只在 Laaffic 回传后才有通话。录音随后保存；尚未保存时用临时链接收听。",
+                )}
               </p>
             ) : null}
             {selected.body ? <p>{selected.body}</p> : null}

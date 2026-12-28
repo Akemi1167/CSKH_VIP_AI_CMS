@@ -266,10 +266,28 @@ export function QuickChatBoard(props: {
         }
         return (
           <div className="quick-chat__actions">
-            <button type="button" className="quick-chat__eye" disabled={busy} aria-label={tr("Xem chat nhanh", "快速查看")} onClick={() => void openOne(row.task_id, "preview")}>
+            <button
+              type="button"
+              className="quick-chat__eye"
+              disabled={busy}
+              aria-label={tr("Xem chat nhanh", "快速查看")}
+              onClick={(event) => {
+                event.stopPropagation();
+                void openOne(row.task_id, "preview");
+              }}
+            >
               <EyeOutlined />
             </button>
-            <button type="button" className="quick-chat__jump" disabled={busy} aria-label={tr("Mở khung chat", "打开聊天")} onClick={() => void openOne(row.task_id, "dock")}>
+            <button
+              type="button"
+              className="quick-chat__jump"
+              disabled={busy}
+              aria-label={tr("Mở khung chat", "打开聊天")}
+              onClick={(event) => {
+                event.stopPropagation();
+                void openOne(row.task_id, "dock");
+              }}
+            >
               <ExportOutlined />
             </button>
           </div>
@@ -286,13 +304,21 @@ export function QuickChatBoard(props: {
       {error ? <ErrorAlert error={error} /> : null}
       <Table
         className="quick-chat__table"
-        rowKey="account"
+        rowKey={(row) => row.task_id ?? `${row.account}|${row.site ?? ""}|${row.assigned_at ?? ""}`}
         columns={columns}
         dataSource={items}
         loading={loading}
         pagination={false}
         locale={{ emptyText: tr("Danh sách đang lọc chưa có hội viên.", "当前筛选没有会员。") }}
         scroll={{ x: 860 }}
+        rowClassName={(row) => (row.task_id ? "quick-chat__row" : "")}
+        onRow={(row) => ({
+          onClick: () => {
+            if (row.task_id) {
+              void openOne(row.task_id, "preview");
+            }
+          },
+        })}
       />
       <ListPager page={page} total={total} disabled={loading} onChange={setPage} />
       <Drawer

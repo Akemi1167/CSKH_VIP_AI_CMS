@@ -398,7 +398,7 @@ function VoiceTaskCard(props: { task: HistoryItem; calls: HistoryItem[]; columns
   const tr = useTr();
   const named = props.task.facts?.task_name;
   const campaign = props.task.campaign_name;
-  const title = named || campaign || tr("Task gọi nhóm", "群呼任务");
+  const title = campaign || named || tr("Task gọi nhóm", "群呼任务");
   const id = props.task.facts?.task_id || props.task.provider_ref;
   const facts = props.task.facts;
   const called = facts?.called_count != null ? String(facts.called_count) : "—";
@@ -429,7 +429,6 @@ function VoiceTaskCard(props: { task: HistoryItem; calls: HistoryItem[]; columns
       {props.open ? (
         <>
           <p className="voice-task__id">{id}</p>
-          {named && campaign && named !== campaign ? <p className="voice-task__campaign">{tr(`Chiến dịch ${campaign}`, `活动 ${campaign}`)}</p> : null}
           <dl className="voice-task__stats">
             {stats.map(([label, value]) => (
               <div key={label}>

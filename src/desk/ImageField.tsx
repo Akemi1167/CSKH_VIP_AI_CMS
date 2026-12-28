@@ -13,6 +13,7 @@ type LibraryPage = {
 
 export function ImageField(props: {
   url: string;
+  compact?: boolean;
   disabled?: boolean;
   onChange: (next: { url: string; key: string | null }) => void;
   onError?: (error: ApiError) => void;
@@ -79,7 +80,7 @@ export function ImageField(props: {
   }
 
   return (
-    <div className="image-field">
+    <div className={props.compact ? "image-field image-field--compact" : "image-field"}>
       <div className="image-field__row">
         <div className="image-field__preview">
           {shown ? (
@@ -106,11 +107,23 @@ export function ImageField(props: {
           ) : null}
         </div>
         <div className="image-field__actions">
-          <Button icon={<UploadOutlined />} disabled={props.disabled || uploading} onClick={() => inputRef.current?.click()}>
-            {uploading ? `${progress || 1}%` : tr("Tải ảnh lên", "上传图片")}
+          <Button
+            size={props.compact ? "small" : "middle"}
+            icon={<UploadOutlined />}
+            aria-label={tr("Tải ảnh lên", "上传图片")}
+            disabled={props.disabled || uploading}
+            onClick={() => inputRef.current?.click()}
+          >
+            {props.compact ? (uploading ? `${progress || 1}%` : null) : uploading ? `${progress || 1}%` : tr("Tải ảnh lên", "上传图片")}
           </Button>
-          <Button icon={<FolderOpenOutlined />} disabled={props.disabled || uploading} onClick={() => setLibraryOpen(true)}>
-            {tr("Chọn ảnh có sẵn", "从图片库选择")}
+          <Button
+            size={props.compact ? "small" : "middle"}
+            icon={<FolderOpenOutlined />}
+            aria-label={tr("Chọn ảnh có sẵn", "从图片库选择")}
+            disabled={props.disabled || uploading}
+            onClick={() => setLibraryOpen(true)}
+          >
+            {props.compact ? null : tr("Chọn ảnh có sẵn", "从图片库选择")}
           </Button>
           {uploading ? (
             <div className="image-field__meter">
@@ -119,7 +132,7 @@ export function ImageField(props: {
           ) : null}
         </div>
       </div>
-      {publicUrl ? (
+      {publicUrl && !props.compact ? (
         <div className="image-field__url">
           <span>{tr("Đường dẫn công khai", "公开地址")}</span>
           <div>

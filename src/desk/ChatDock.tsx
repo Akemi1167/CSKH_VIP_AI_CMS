@@ -1,4 +1,4 @@
-import { CloseOutlined, MinusOutlined, PictureOutlined } from "@ant-design/icons";
+import { CloseOutlined, MinusOutlined, PictureOutlined, RobotOutlined } from "@ant-design/icons";
 import { Button, Input, Popconfirm } from "antd";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api } from "../api.ts";
@@ -83,6 +83,7 @@ export function ChatDock(props: {
   const windows = useChatDock();
   const [promo, setPromo] = useState<Record<string, { points: number | null }>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [suggestingId, setSuggestingId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Record<string, { file: File; url: string }>>({});
   const pageRef = useRef(props.page);
   const scopeRef = useRef(props.scope);
@@ -338,6 +339,25 @@ export function ChatDock(props: {
     }
   }
 
+  async function suggestAi(id: string) {
+    if (suggestingId) {
+      return;
+    }
+    setSuggestingId(id);
+    try {
+      const res = await api<{ answer: string; usage: { total_tokens: number }; latency_ms: number }>(`/api/v1/tasks/${id}/ai-suggest`, {
+        method: "POST",
+        body: {},
+      });
+      setDockDraft(id, res.answer);
+      toastOk(tr(`Đã tạo gợi ý AI (${res.usage.total_tokens.toLocaleString("vi-VN")} tokens).`, `已生成 AI 建议（${res.usage.total_tokens.toLocaleString("vi-VN")} tokens）。`));
+    } catch (caught) {
+      fail(id, caught);
+    } finally {
+      setSuggestingId(null);
+    }
+  }
+
   async function recall(id: string, task: DockTask, messageId: string) {
     setBusyId(id);
     try {
@@ -517,6 +537,13 @@ export function ChatDock(props: {
                     }}
                   />
                 </label>
+                <Button
+                  icon={<RobotOutlined />}
+                  loading={suggestingId === chat.task.id}
+                  disabled={busyId === chat.task.id}
+                  title={tr("Gợi ý câu trả lời bằng AI", "使用 AI 生成建议回复")}
+                  onClick={() => void suggestAi(chat.task.id)}
+                />
                 <Button type="primary" htmlType="submit" loading={busyId === chat.task.id} disabled={chat.draft.trim().length === 0 && !photos[chat.task.id]}>
                   {tr("Gửi", "发送")}
                 </Button>

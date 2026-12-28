@@ -1,4 +1,4 @@
-import { AppstoreOutlined, AuditOutlined, BarChartOutlined, BookOutlined, CheckSquareOutlined, ClockCircleOutlined, CommentOutlined, FundOutlined, GiftOutlined, GlobalOutlined, HistoryOutlined, KeyOutlined, LayoutOutlined, LeftOutlined, LogoutOutlined, MailOutlined, MessageOutlined, PhoneOutlined, PictureOutlined, SafetyCertificateOutlined, SearchOutlined, SendOutlined, SettingOutlined, ShareAltOutlined, ShopOutlined, TeamOutlined, UnorderedListOutlined, UserOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, AuditOutlined, BarChartOutlined, BookOutlined, CheckSquareOutlined, ClockCircleOutlined, CommentOutlined, FundOutlined, GiftOutlined, GlobalOutlined, HistoryOutlined, KeyOutlined, LayoutOutlined, LeftOutlined, LogoutOutlined, MailOutlined, MessageOutlined, PhoneOutlined, PictureOutlined, RobotOutlined, SafetyCertificateOutlined, SearchOutlined, SendOutlined, SettingOutlined, ShareAltOutlined, ShopOutlined, TeamOutlined, ThunderboltOutlined, UnorderedListOutlined, UserOutlined } from "@ant-design/icons";
 import { Button, ConfigProvider, Input, Modal, Space, Spin, Switch } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import viVN from "antd/locale/vi_VN";
@@ -60,6 +60,8 @@ const VoiceCallBoard = screen(() => import("./VoiceCallBoard.tsx").then((module)
 const HangupSmsBoard = screen(() => import("./HangupSmsBoard.tsx").then((module) => module.HangupSmsBoard));
 const TelegramBoard = screen(() => import("./TelegramBoard.tsx").then((module) => module.TelegramBoard));
 const TelegramContactsBoard = screen(() => import("./TelegramContactsBoard.tsx").then((module) => module.TelegramContactsBoard));
+const DifyBoard = screen(() => import("./DifyBoard.tsx").then((module) => module.DifyBoard));
+const AiUsageBoard = screen(() => import("./AiUsageBoard.tsx").then((module) => module.AiUsageBoard));
 const WorkBoard = screen(() => import("./WorkBoard.tsx").then((module) => module.WorkBoard));
 const ScheduleBoard = screen(() => import("./ScheduleBoard.tsx").then((module) => module.ScheduleBoard));
 const StaffBoard = screen(() => import("./StaffBoard.tsx").then((module) => module.StaffBoard));
@@ -217,6 +219,7 @@ export function Desk(props: {
       settings.push({ kind: "leaf", id: "hangupSms", label: pageLabel("hangupSms"), icon: <CommentOutlined /> });
       settings.push({ kind: "leaf", id: "embed", label: pageLabel("embed"), icon: <MessageOutlined /> });
       settings.push({ kind: "leaf", id: "home", label: pageLabel("home"), icon: <LayoutOutlined /> });
+      settings.push({ kind: "leaf", id: "dify", label: pageLabel("dify"), icon: <RobotOutlined /> });
     }
     if (canManageTelegram) {
       settings.push({ kind: "leaf", id: "telegram", label: pageLabel("telegram"), icon: <SendOutlined /> });
@@ -236,6 +239,9 @@ export function Desk(props: {
       extras.push({ kind: "leaf", id: "shift", label: pageLabel("shift"), icon: <FundOutlined /> });
       extras.push({ kind: "leaf", id: "effect", label: pageLabel("effect"), icon: <FundOutlined /> });
       extras.push({ kind: "leaf", id: "outreach", label: pageLabel("outreach"), icon: <PhoneOutlined /> });
+    }
+    if (canReadSettings || canReportCampaigns) {
+      extras.push({ kind: "leaf", id: "aiUsage", label: pageLabel("aiUsage"), icon: <ThunderboltOutlined /> });
     }
     if (canApproveRewards) {
       extras.push({ kind: "leaf", id: "rewards", label: pageLabel("rewards"), icon: <GiftOutlined /> });
@@ -714,6 +720,23 @@ export function Desk(props: {
           ) : null}
           {page === "telegramContacts" && canManageTelegram ? (
             <TelegramContactsBoard onUnauthorized={endSession} onMfaSetup={props.onMfaSetup} />
+          ) : null}
+          {page === "dify" && canReadSettings ? (
+            <DifyBoard
+              canWrite={canWriteSettings}
+              onOpenUsage={() => openPage("aiUsage")}
+              onUnauthorized={endSession}
+              onMfaSetup={props.onMfaSetup}
+            />
+          ) : null}
+          {page === "aiUsage" && (canReadSettings || canReportCampaigns) ? (
+            <AiUsageBoard
+              canListStaff={canReadStaff}
+              canOpenConfig={canReadSettings}
+              onOpenConfig={() => openPage("dify")}
+              onUnauthorized={endSession}
+              onMfaSetup={props.onMfaSetup}
+            />
           ) : null}
           </Suspense>
           </ChunkBoundary>
