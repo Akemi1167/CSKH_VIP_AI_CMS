@@ -54,6 +54,7 @@ type DifyConfig = {
   dataset_document_id: string | null;
   enabled: boolean;
   auto_reply_enabled: boolean;
+  auto_reply_all_chats: boolean;
   auto_reply_channels: string[];
   auto_reply_stations: string[];
   copilot_enabled: boolean;
@@ -151,6 +152,9 @@ export function DifyBoard(props: {
   const [datasetId, setDatasetId] = useState("");
   const [enabled, setEnabled] = useState(false);
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
+  const [autoReplyAllChats, setAutoReplyAllChats] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>("knowledge");
+  const [enablingAllChats, setEnablingAllChats] = useState(false);
   const [channels, setChannels] = useState<string[]>(["web_chat", "telegram"]);
   const [selectedStations, setSelectedStations] = useState<string[]>([]);
   const [copilotEnabled, setCopilotEnabled] = useState(true);
@@ -213,6 +217,7 @@ export function DifyBoard(props: {
     setDatasetId(data.dataset_id ?? "");
     setEnabled(data.enabled);
     setAutoReplyEnabled(data.auto_reply_enabled);
+    setAutoReplyAllChats(Boolean(data.auto_reply_all_chats));
     setChannels(data.auto_reply_channels);
     setSelectedStations(data.auto_reply_stations);
     setCopilotEnabled(data.copilot_enabled);
@@ -272,6 +277,7 @@ export function DifyBoard(props: {
           dataset_id: datasetId.trim() || null,
           enabled,
           auto_reply_enabled: autoReplyEnabled,
+          auto_reply_all_chats: autoReplyAllChats,
           auto_reply_channels: channels,
           auto_reply_stations: selectedStations,
           copilot_enabled: copilotEnabled,
@@ -293,6 +299,70 @@ export function DifyBoard(props: {
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function toggleAllChatsQuick(next: boolean) {
+    if (!config?.configured || saving) {
+      setActiveTab("connect");
+      toastFail(tr("Vui lòng thiết lập kết nối trong tab Cấu hình kết nối trước.", "请先在连接配置中完成连接设置。"));
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = await api<DifyConfig>("/api/v1/admin/dify", {
+        method: "PUT",
+        body: {
+          base_url: baseUrl.trim(),
+          dataset_id: datasetId.trim() || null,
+          enabled: next ? true : enabled,
+          auto_reply_enabled: next ? true : autoReplyEnabled,
+          auto_reply_all_chats: next,
+          auto_reply_channels: channels,
+          auto_reply_stations: selectedStations,
+          copilot_enabled: copilotEnabled,
+          handoff_keywords: handoffKeywords,
+          max_auto_replies: maxAutoReplies,
+          daily_token_limit: dailyTokenLimit,
+          timeout_ms: timeoutMs,
+        },
+      });
+      applyConfig(saved);
+      toastOk(
+        next
+          ? tr("Đã bật AI tự động trả lời cho mọi chat (kể cả khách chưa đối chiếu).", "已为所有对话开启 AI 自动回复（含未核验客户）。")
+          : tr("Đã tắt chế độ mọi chat (chỉ trả lời theo bộ lọc & khách đã đối chiếu).", "已关闭全对话模式（按渠道/站点与已核验客户回复）。"),
+      );
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không cập nhật được trạng thái AI", "无法更新 AI 状态"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function enableAllOpenChats() {
+    setEnablingAllChats(true);
+    setError(null);
+    try {
+      const res = await api<{ updated: number }>("/api/v1/admin/dify/conversations/enable-all", {
+        method: "POST",
+      });
+      toastOk(
+        res.updated > 0
+          ? tr(`Đã bật lại AI cho ${res.updated} hội thoại đang mở.`, `已为 ${res.updated} 个进行中的会话重新开启 AI。`)
+          : tr("Toàn bộ hội thoại đang mở đều đã bật AI sẵn.", "所有进行中的会话均已处于 AI 开启状态。"),
+      );
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không bật lại được AI cho các hội thoại", "无法为会话重新开启 AI"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setEnablingAllChats(false);
     }
   }
 
@@ -502,6 +572,11 @@ export function DifyBoard(props: {
   }
 
   async function syncToDify() {
+    if (!baseUrl.trim()) {
+      setActiveTab("connect");
+      toastFail(tr("Vui lòng cấu hình kết nối trong tab Cấu hình kết nối trước khi đồng bộ.", "请先在连接配置中完成设置后再同步。"));
+      return;
+    }
     setSyncingKnowledge(true);
     setError(null);
     try {
@@ -514,6 +589,7 @@ export function DifyBoard(props: {
             dataset_id: datasetId.trim() || null,
             enabled,
             auto_reply_enabled: autoReplyEnabled,
+            auto_reply_all_chats: autoReplyAllChats,
             auto_reply_channels: channels,
             auto_reply_stations: selectedStations,
             copilot_enabled: copilotEnabled,
@@ -746,11 +822,25 @@ export function DifyBoard(props: {
           {config ? (
             <Tag color={config.enabled ? "green" : config.configured ? "gold" : "default"}>
               {config.enabled
-                ? tr("AI đang bật", "AI 已开启")
+                ? config.auto_reply_enabled && config.auto_reply_all_chats
+                  ? tr("AI đang bật · Mọi chat", "AI 已开启 · 全对话")
+                  : tr("AI đang bật", "AI 已开启")
                 : config.configured
                   ? tr("Đã cấu hình · Đang tắt", "已配置 · 已关闭")
                   : tr("Chưa cấu hình", "未配置")}
             </Tag>
+          ) : null}
+          {config && props.canWrite ? (
+            <span className="ai-state-pill" style={{ padding: "4px 10px" }}>
+              <RobotOutlined />
+              <span>{tr("AI cho mọi chat", "全对话 AI")}</span>
+              <Switch
+                size="small"
+                loading={saving}
+                checked={Boolean(config.enabled && config.auto_reply_enabled && config.auto_reply_all_chats)}
+                onChange={(next) => void toggleAllChatsQuick(next)}
+              />
+            </span>
           ) : null}
           {props.onOpenUsage ? (
             <Button icon={<ThunderboltOutlined />} onClick={props.onOpenUsage}>
@@ -780,10 +870,16 @@ export function DifyBoard(props: {
           <article className="ai-kpi-card">
             <p className="ai-kpi-card__label">{tr("Chế độ tự trả lời", "自动回复模式")}</p>
             <p className="ai-kpi-card__value">
-              {config.enabled && config.auto_reply_enabled ? tr("Đang chạy", "运行中") : tr("Tắt", "关闭")}
+              {config.enabled && config.auto_reply_enabled
+                ? config.auto_reply_all_chats
+                  ? tr("Mọi chat", "全部对话")
+                  : tr("Đang chạy", "运行中")
+                : tr("Tắt", "关闭")}
             </p>
             <p className="ai-kpi-card__sub">
-              {config.auto_reply_channels.join(", ") || "—"} · {config.auto_reply_stations.length > 0 ? config.auto_reply_stations.join(", ") : tr("Mọi đài", "全部站点")}
+              {config.auto_reply_all_chats
+                ? tr("Kể cả khách chưa đối chiếu · Mọi kênh & đài", "含未核验客户 · 全渠道与站点")
+                : `${config.auto_reply_channels.join(", ") || "—"} · ${config.auto_reply_stations.length > 0 ? config.auto_reply_stations.join(", ") : tr("Mọi đài", "全部站点")}`}
             </p>
           </article>
           <article className="ai-kpi-card">
@@ -810,6 +906,8 @@ export function DifyBoard(props: {
       ) : null}
 
       <Tabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
         items={[
           {
             key: "knowledge",
@@ -1009,14 +1107,46 @@ export function DifyBoard(props: {
                       <strong>{tr("Bật AI tự động trả lời khách (Auto-reply)", "启用 AI 自动回复客户")}</strong>
                       <p className="page-note">{tr("Khi khách nhắn mới, hệ thống tự trả lời bằng AI. Khi nhân viên nhắn lại hoặc khách gọi người thật, AI tự dừng cho hội thoại đó.", "客户发消息时后台自动回复。客服介入回复或客户要求人工时，该会话自动关闭 AI。")}</p>
                     </div>
-                    <Switch checked={autoReplyEnabled} onChange={setAutoReplyEnabled} />
+                    <Switch
+                      checked={autoReplyEnabled}
+                      onChange={(checked) => {
+                        setAutoReplyEnabled(checked);
+                        if (!checked) setAutoReplyAllChats(false);
+                      }}
+                    />
+                  </div>
+
+                  <div className="ai-switch-row">
+                    <div>
+                      <strong>{tr("Bật AI cho mọi chat (kể cả khách chưa đối chiếu)", "为所有对话启用 AI（含未核验客户）")}</strong>
+                      <p className="page-note">
+                        {tr(
+                          "Tự động trả lời 100% hội thoại ở mọi kênh & mọi hậu đài, bao gồm cả khách nhập sai / chưa đối chiếu được tài khoản. Vẫn tự nhường khi nhân viên nhắn lại hoặc khách đòi gặp người thật.",
+                          "为全渠道及全站点 100% 对话自动回复，包含未核验账号或访客。客服回复或客户要求转人工时仍会自动交接。",
+                        )}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={autoReplyAllChats}
+                      onChange={(checked) => {
+                        setAutoReplyAllChats(checked);
+                        if (checked) {
+                          setEnabled(true);
+                          setAutoReplyEnabled(true);
+                        }
+                      }}
+                    />
                   </div>
 
                   <Divider />
 
                   <div className="ai-form-grid">
-                    <Form.Item label={tr("Kênh AI tự động trả lời", "自动回复渠道")}>
+                    <Form.Item
+                      label={tr("Kênh AI tự động trả lời", "自动回复渠道")}
+                      extra={autoReplyAllChats ? tr("Đang bật chế độ mọi chat — áp dụng toàn bộ kênh.", "已开启全对话模式 — 适用于全部渠道。") : undefined}
+                    >
                       <Checkbox.Group
+                        disabled={!props.canWrite || autoReplyAllChats}
                         value={channels}
                         options={[
                           { label: "Web Chat", value: "web_chat" },
@@ -1025,10 +1155,14 @@ export function DifyBoard(props: {
                         onChange={(values) => setChannels(values.map(String))}
                       />
                     </Form.Item>
-                    <Form.Item label={tr("Giới hạn theo Hậu đài (để trống = tất cả)", "按站点限制（留空 = 全部站点）")}>
+                    <Form.Item
+                      label={tr("Giới hạn theo Hậu đài (để trống = tất cả)", "按站点限制（留空 = 全部站点）")}
+                      extra={autoReplyAllChats ? tr("Đang bật chế độ mọi chat — áp dụng mọi hậu đài.", "已开启全对话模式 — 适用于全部站点。") : undefined}
+                    >
                       <Select
                         mode="multiple"
                         allowClear
+                        disabled={!props.canWrite || autoReplyAllChats}
                         value={selectedStations}
                         placeholder={tr("Tất cả hậu đài", "全部站点")}
                         options={stations.map((code) => ({ value: code, label: code }))}
@@ -1069,9 +1203,21 @@ export function DifyBoard(props: {
                   </Form.Item>
 
                   {props.canWrite ? (
-                    <Button type="primary" loading={saving} onClick={() => void saveConfig()}>
-                      {tr("Lưu cấu hình", "保存配置")}
-                    </Button>
+                    <Space wrap>
+                      <Button type="primary" loading={saving} onClick={() => void saveConfig()}>
+                        {tr("Lưu cấu hình", "保存配置")}
+                      </Button>
+                      <Popconfirm
+                        title={tr("Bật lại AI cho toàn bộ hội thoại đang mở (kể cả các chat trước đó đã tạm tắt AI)?", "为所有进行中的会话重新开启 AI（包含此前已暂停 AI 的会话）？")}
+                        okText={tr("Bật lại ngay", "立即开启")}
+                        cancelText={tr("Hủy", "取消")}
+                        onConfirm={() => void enableAllOpenChats()}
+                      >
+                        <Button icon={<RobotOutlined />} loading={enablingAllChats}>
+                          {tr("Bật lại AI cho mọi chat đang mở", "为所有进行中对话重开 AI")}
+                        </Button>
+                      </Popconfirm>
+                    </Space>
                   ) : null}
                 </Form>
               </div>
