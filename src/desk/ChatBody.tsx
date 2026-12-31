@@ -1,5 +1,6 @@
 import { Image } from "antd";
 import { toApiUrl } from "../api.ts";
+import { ChatMarkdownText } from "./ChatMarkdownText.tsx";
 import { useTr } from "./language.tsx";
 
 export function ChatBody(props: { taskId: string; message: { id: string; body: string; has_image?: boolean; image_url?: string } }) {
@@ -19,7 +20,7 @@ export function ChatBody(props: { taskId: string; message: { id: string; body: s
           preview={{ mask: tr("Phóng to", "放大") }}
         />
       ) : null}
-      {caption ? <p>{caption}</p> : null}
+      {caption ? <ChatMarkdownText text={caption} /> : null}
     </>
   );
 }

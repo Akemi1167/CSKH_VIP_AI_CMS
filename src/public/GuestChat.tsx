@@ -3,6 +3,7 @@ import { Button, Input, Select } from "antd";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api, toApiUrl, toWsUrl } from "../api.ts";
 import { imageFromPaste } from "../clipboardImage.ts";
+import { ChatMarkdownText } from "../desk/ChatMarkdownText.tsx";
 import { StagedPhoto, useStagedPhoto } from "../desk/stagedPhoto.tsx";
 import { formatStamp } from "../copy.ts";
 import { showReadMark, withRead } from "../readMark.ts";
@@ -456,7 +457,7 @@ export function GuestChat() {
                   <article key={message.id} className={message.sender === "customer" ? "chat-bubble chat-bubble--customer" : "chat-bubble chat-bubble--agent"}>
                     {message.image_url && !recalled ? <img className="chat-photo" alt="" src={message.image_url} /> : null}
                     {recalled ? <p className="chat-recalled">{textCopy.recalled}</p> : null}
-                    {caption ? <p>{caption}</p> : null}
+                    {caption ? (message.sender === "customer" ? <p>{caption}</p> : <ChatMarkdownText text={caption} />) : null}
                     <time>{formatStamp(message.created_at)}</time>
                     {showReadMark(messages, index, (item) => item.sender === "customer") ? <span className="chat-read">{textCopy.read}</span> : null}
                   </article>

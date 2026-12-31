@@ -39,6 +39,7 @@ import { ApiError, api, toApiUrl } from "../api.ts";
 import { formatStamp } from "../copy.ts";
 import { toastFail, toastOk } from "../toast.tsx";
 import { ErrorAlert } from "../ui.tsx";
+import { ChatMarkdownText } from "./ChatMarkdownText.tsx";
 import { KnowledgeItemModal } from "./KnowledgeItemModal.tsx";
 import { RichDocEditor } from "./RichDocEditor.tsx";
 import { markdownToRichHtml, summarizeMarkdownText } from "./aiMarkdown.ts";
@@ -1269,7 +1270,7 @@ export function DifyBoard(props: {
                       </div>
                       <div className="chat-bubble chat-bubble--bot">
                         <span className="chat-who">{tr("Trợ lý AI", "AI 助手")}</span>
-                        <p style={{ whiteSpace: "pre-wrap" }}>{turn.answer}</p>
+                        <ChatMarkdownText text={turn.answer} />
                         <div className="ai-sandbox__metrics">
                           <Tag>In: {turn.usage.prompt_tokens.toLocaleString("vi-VN")}</Tag>
                           <Tag>Out: {turn.usage.completion_tokens.toLocaleString("vi-VN")}</Tag>
