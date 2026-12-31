@@ -350,19 +350,19 @@ export function AiUsageBoard(props: {
       <div className="page-header">
         <div>
           <Typography.Title level={3} className="page-header__title">
-            <ThunderboltOutlined /> {tr("Báo cáo Token & Chi phí AI", "AI Token 与费用报表")}
+            <ThunderboltOutlined /> {tr("Báo cáo Token & Chi phí ABCVIP AI", "ABCVIP AI Token 与费用报表")}
           </Typography.Title>
           <Typography.Text type="secondary">
             {tr(
-              "Thống kê chính xác token đầu vào, token đầu ra, tổng token, chi phí ước tính và độ trễ của Trợ lý AI. Giờ Việt Nam, tối đa 31 ngày.",
-              "精确统计 AI 助手的输入/输出/总 Token、预估费用与响应延迟。越南时间，最多 31 天。",
+              "Thống kê chính xác token đầu vào, token đầu ra, tổng token, chi phí ước tính và độ trễ của ABCVIP AI. Giờ Việt Nam, tối đa 31 ngày.",
+              "精确统计 ABCVIP AI 的输入/输出/总 Token、预估费用与响应延迟。越南时间，最多 31 天。",
             )}
           </Typography.Text>
         </div>
         <Space wrap>
           {props.canOpenConfig && props.onOpenConfig ? (
             <Button icon={<SettingOutlined />} onClick={props.onOpenConfig}>
-              {tr("Trợ lý AI", "AI 助手")}
+              {tr("ABCVIP AI", "ABCVIP AI")}
             </Button>
           ) : null}
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
