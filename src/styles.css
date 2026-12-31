@@ -3849,6 +3849,86 @@ html[data-theme="light"] .quick-chat__jump {
   gap: 6px;
 }
 
+.chat-md {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chat-md p {
+  margin: 0;
+}
+
+.chat-md__heading {
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.chat-md__heading--1,
+.chat-md__heading--2 {
+  font-size: 14.5px;
+}
+
+.chat-md__heading--3 {
+  font-size: 13.5px;
+}
+
+.chat-md__list {
+  margin: 2px 0;
+  padding-left: 18px;
+  list-style-type: disc;
+}
+
+.chat-md__list--ol {
+  list-style-type: decimal;
+}
+
+.chat-md__list li {
+  margin: 2px 0;
+  line-height: 1.5;
+}
+
+.chat-md__quote {
+  margin: 2px 0;
+  padding-left: 10px;
+  border-left: 2px solid currentColor;
+  opacity: 0.88;
+}
+
+.chat-md__code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.16);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.chat-md__link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.chat-md__hr {
+  border: none;
+  border-top: 1px solid currentColor;
+  opacity: 0.2;
+  margin: 4px 0;
+}
+
+.chat-md__img-link {
+  display: block;
+  margin: 4px 0;
+}
+
+.chat-md__img {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+
 /* ==================== 2-Column Knowledge Modal & Rich Document Editor ==================== */
 
 .qa-edit-modal .ant-modal-container,
