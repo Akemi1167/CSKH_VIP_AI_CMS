@@ -291,10 +291,10 @@ export function DifyBoard(props: {
       applyConfig(saved);
       setAppApiKey("");
       setDatasetApiKey("");
-      const msg = tr("Đã lưu cấu hình AI Dify.", "已保存 Dify AI 配置。");
+      const msg = tr("Đã lưu cấu hình ABCVIP AI.", "已保存 ABCVIP AI 配置。");
       toastOk(msg);
     } catch (caught) {
-      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không lưu được cấu hình Dify", "无法保存 Dify 配置"), "");
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không lưu được cấu hình ABCVIP AI", "无法保存 ABCVIP AI 配置"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
@@ -384,7 +384,7 @@ export function DifyBoard(props: {
       );
       toastOk(msg);
     } catch (caught) {
-      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Kết nối Dify thất bại", "Dify 连接失败"), "");
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Kết nối ABCVIP AI thất bại", "ABCVIP AI 连接失败"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
@@ -406,12 +406,12 @@ export function DifyBoard(props: {
       });
       setDatasets(res.items);
       if (res.items.length === 0) {
-        toastFail(tr("Chưa thấy Kho kiến thức nào trên Dify.", "Dify 上尚未找到知识库。"));
+        toastFail(tr("Chưa thấy Kho kiến thức nào trên ABCVIP AI.", "ABCVIP AI 上尚未找到知识库。"));
       } else {
         toastOk(tr(`Đã tải ${res.items.length} kho kiến thức từ Dify.`, `已从 Dify 加载 ${res.items.length} 个知识库。`));
       }
     } catch (caught) {
-      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải được danh sách kho Dify", "无法加载 Dify 知识库列表"), "");
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải được danh sách kho ABCVIP AI", "无法加载 ABCVIP AI 知识库列表"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
@@ -671,7 +671,7 @@ export function DifyBoard(props: {
           : prev,
       );
     } catch (caught) {
-      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Gọi thử Trợ lý AI thất bại", "AI 助手测试调用失败"), "");
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Gọi thử ABCVIP AI thất bại", "ABCVIP AI 测试调用失败"), "");
       if (!failAuth(problem)) {
         setError(problem);
       }
@@ -810,7 +810,7 @@ export function DifyBoard(props: {
       <div className="page-header">
         <div>
           <Typography.Title level={3} className="page-header__title">
-            <RobotOutlined /> {tr("Trợ lý AI", "AI 助手")}
+            <RobotOutlined /> {tr("ABCVIP AI", "ABCVIP AI")}
           </Typography.Title>
           <Typography.Text type="secondary">
             {tr(
@@ -1003,23 +1003,23 @@ export function DifyBoard(props: {
                 <Form layout="vertical" disabled={!props.canWrite}>
                   <div className="ai-form-grid">
                     <Form.Item
-                      label={tr("Địa chỉ Dify API", "Dify API 地址")}
-                      extra={tr("Ví dụ: http://10.x.x.78/v1 hoặc https://dify.domain.com/v1 (tự thêm /v1 nếu thiếu).", "示例：http://10.x.x.78/v1（如未带 /v1 会自动补全）。")}
+                      label={tr("Địa chỉ máy chủ ABCVIP AI", "ABCVIP AI 服务地址")}
+                      extra={tr("Ví dụ: https://ai.domain.com/v1 hoặc http://10.x.x.78/v1 (chuẩn API /v1, tự thêm nếu thiếu).", "示例：https://ai.domain.com/v1 或 http://10.x.x.78/v1（如未带 /v1 会自动补全）。")}
                     >
                       <Input
                         value={baseUrl}
-                        placeholder="http://192.168.1.78/v1"
+                        placeholder="https://ai.domain.com/v1"
                         onChange={(e) => setBaseUrl(e.target.value)}
                       />
                     </Form.Item>
                     <Form.Item
                       label={
                         <Space>
-                          <span>App API Key (Dify)</span>
+                          <span>{tr("App API Key (ABCVIP AI)", "App API Key（ABCVIP AI）")}</span>
                           {config?.has_app_key ? <Tag color="green">{tr("Đã lưu mã hóa", "已加密保存")}</Tag> : null}
                         </Space>
                       }
-                      extra={tr("Lấy ở Dify → Studio → App → API Access (dạng app-...). Để trống nếu giữ nguyên key cũ.", "在 Dify 应用的 API Access 获取（app-...）。留空则保持原 Key。")}
+                      extra={tr("Lấy tại cổng quản trị ABCVIP AI → App → API Access (dạng app-...). Để trống nếu giữ nguyên key cũ.", "在 ABCVIP AI 管理端应用的 API Access 获取（app-...）。留空则保持原 Key。")}
                     >
                       <Input.Password
                         value={appApiKey}
@@ -1033,11 +1033,11 @@ export function DifyBoard(props: {
                     <Form.Item
                       label={
                         <Space>
-                          <span>Dataset API Key (Dify)</span>
+                          <span>{tr("Dataset API Key (ABCVIP AI)", "Dataset API Key（ABCVIP AI）")}</span>
                           {config?.has_dataset_key ? <Tag color="green">{tr("Đã lưu mã hóa", "已加密保存")}</Tag> : null}
                         </Space>
                       }
-                      extra={tr("Dùng để đồng bộ file .md từ tab Kiến thức AI sang Dify Knowledge Base.", "用于将知识库 .md 文件同步到 Dify 知识库。")}
+                      extra={tr("Dùng để đồng bộ file .md từ tab Kiến thức AI sang kho kiến thức ABCVIP AI.", "用于将知识库 .md 文件同步到 ABCVIP AI 知识库。")}
                     >
                       <Input.Password
                         value={datasetApiKey}
@@ -1048,10 +1048,10 @@ export function DifyBoard(props: {
                     <Form.Item
                       label={
                         <Space>
-                          <span>Dataset ID (Dify)</span>
+                          <span>{tr("Kho kiến thức (Dataset ID)", "知识库（Dataset ID）")}</span>
                           {props.canWrite ? (
                             <Button size="small" loading={loadingDatasets} onClick={() => void fetchDatasets()}>
-                              {tr("Tải kho từ Dify", "从 Dify 获取")}
+                              {tr("Tải danh sách kho", "获取知识库")}
                             </Button>
                           ) : null}
                         </Space>
@@ -1062,7 +1062,7 @@ export function DifyBoard(props: {
                           showSearch
                           allowClear
                           value={datasetId || undefined}
-                          placeholder={tr("Chọn kho kiến thức trên Dify", "选择 Dify 知识库")}
+                          placeholder={tr("Chọn kho kiến thức ABCVIP AI", "选择 ABCVIP AI 知识库")}
                           options={datasets.map((d) => ({
                             value: d.id,
                             label: `${d.name} (${d.document_count} docs · ${d.id.slice(0, 8)}…)`,
@@ -1081,7 +1081,7 @@ export function DifyBoard(props: {
 
                   <Space style={{ marginBottom: 16 }} wrap>
                     <Button icon={<ApiOutlined />} loading={testing} onClick={() => void testConnection()}>
-                      {tr("Kiểm tra kết nối Dify", "测试连接 Dify")}
+                      {tr("Kiểm tra kết nối ABCVIP AI", "测试连接 ABCVIP AI")}
                     </Button>
                   </Space>
 
@@ -1089,7 +1089,7 @@ export function DifyBoard(props: {
 
                   <div className="ai-switch-row">
                     <div>
-                      <strong>{tr("Bật Trợ lý AI", "启用 AI 助手")}</strong>
+                      <strong>{tr("Bật ABCVIP AI", "启用 ABCVIP AI")}</strong>
                       <p className="page-note">{tr("Công tắc tổng. Tắt nút này sẽ dừng toàn bộ tự động trả lời và gợi ý AI.", "总开关。关闭后将停止所有自动回复与 AI 建议。")}</p>
                     </div>
                     <Switch checked={enabled} onChange={setEnabled} />
@@ -1345,12 +1345,12 @@ export function DifyBoard(props: {
             </div>
             <div className="qa-hero-header__text">
               <div className="qa-hero-header__title">
-                {tr("System Prompt — Văn phong Trợ lý AI", "System Prompt — AI 助手风格设定")}
+                {tr("System Prompt — Văn phong ABCVIP AI", "System Prompt — ABCVIP AI 风格设定")}
               </div>
               <div className="qa-hero-header__sub">
                 {tr(
-                  "Chỉnh sửa hướng dẫn vai trò, giọng điệu và quy tắc xử lý dưới dạng văn bản (tự động lưu chuẩn .md)",
-                  "以文档方式编辑角色、语气和处理规范（自动保存为 .md 格式）",
+                  "Chỉnh sửa hướng dẫn vai trò, giọng điệu và quy tắc xử lý dưới dạng văn bản (lưu bản mẫu tại CMS — sau khi sửa, bấm Sao chép .md để cập nhật sang ABCVIP AI nếu cần áp dụng ngay).",
+                  "以文档方式编辑角色、语气和处理规范（仅保存于 CMS 模板，修改后请点击复制 .md 同步至 ABCVIP AI 配置）。",
                 )}
               </div>
             </div>
