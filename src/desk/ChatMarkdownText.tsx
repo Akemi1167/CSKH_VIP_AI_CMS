@@ -8,8 +8,8 @@ type MarkdownBlock =
   | { type: "hr" }
   | { type: "paragraph"; lines: string[] };
 
-const INLINE_TOKEN_REGEX =
-  /(!\[[^\]]*\]\(https?:\/\/[^)\s]+\)|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|https?:\/\/[^\s<>"')]+)/g;
+const INLINE_TOKEN_SOURCE =
+  '(!\\[[^\\]]*\\]\\(https?:\\/\\/[^)\\s]+\\)|\\[[^\\]]+\\]\\(https?:\\/\\/[^)\\s]+\\)|`[^`\\n]+`|\\*\\*[^*\\n]+\\*\\*|~~[^~\\n]+~~|\\*[^*\\n]+\\*|https?:\\/\\/[^\\s<>"\')]+)';
 
 function isSafeHttpUrl(raw: string): boolean {
   try {
@@ -20,13 +20,16 @@ function isSafeHttpUrl(raw: string): boolean {
   }
 }
 
-function renderInline(text: string, keyPrefix: string): ReactNode[] {
+function renderInline(text: string, keyPrefix: string, depth = 0): ReactNode[] {
+  if (!text || depth > 4) {
+    return text ? [text] : [];
+  }
   const nodes: ReactNode[] = [];
+  const regex = new RegExp(INLINE_TOKEN_SOURCE, "g");
   let lastIndex = 0;
   let tokenIdx = 0;
 
-  INLINE_TOKEN_REGEX.lastIndex = 0;
-  let match = INLINE_TOKEN_REGEX.exec(text);
+  let match = regex.exec(text);
   while (match !== null) {
     if (match.index > lastIndex) {
       nodes.push(text.slice(lastIndex, match.index));
@@ -50,7 +53,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       if (linkMatch && isSafeHttpUrl(linkMatch[2]!)) {
         nodes.push(
           <a key={key} href={linkMatch[2]} target="_blank" rel="noopener noreferrer" className="chat-md__link">
-            {renderInline(linkMatch[1]!, `${key}-lbl`)}
+            {renderInline(linkMatch[1]!, `${key}-lbl`, depth + 1)}
           </a>,
         );
       } else {
@@ -63,11 +66,11 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
         </code>,
       );
     } else if (token.startsWith("**") && token.endsWith("**")) {
-      nodes.push(<strong key={key}>{renderInline(token.slice(2, -2), `${key}-b`)}</strong>);
+      nodes.push(<strong key={key}>{renderInline(token.slice(2, -2), `${key}-b`, depth + 1)}</strong>);
     } else if (token.startsWith("~~") && token.endsWith("~~")) {
-      nodes.push(<del key={key}>{renderInline(token.slice(2, -2), `${key}-s`)}</del>);
+      nodes.push(<del key={key}>{renderInline(token.slice(2, -2), `${key}-s`, depth + 1)}</del>);
     } else if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
-      nodes.push(<em key={key}>{renderInline(token.slice(1, -1), `${key}-i`)}</em>);
+      nodes.push(<em key={key}>{renderInline(token.slice(1, -1), `${key}-i`, depth + 1)}</em>);
     } else if (isSafeHttpUrl(token)) {
       const cleanUrl = token.replace(/[.,;:!?]+$/, "");
       const trailing = token.slice(cleanUrl.length);
@@ -84,7 +87,10 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
     }
 
     lastIndex = match.index + token.length;
-    match = INLINE_TOKEN_REGEX.exec(text);
+    if (regex.lastIndex === match.index) {
+      regex.lastIndex += 1;
+    }
+    match = regex.exec(text);
   }
 
   if (lastIndex < text.length) {
