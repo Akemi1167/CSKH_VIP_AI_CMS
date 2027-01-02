@@ -6,11 +6,12 @@ import { imageFromPaste } from "../clipboardImage.ts";
 import { formatStamp } from "../copy.ts";
 import { ChatBody } from "./ChatBody.tsx";
 import { bindInboxBoard, markInboxRead, reportTaskRead, sendStaffReply, staffChatLive } from "./inboxWatch.ts";
-import { applyDockLiveMessage, applyDockLiveTask, applyDockRead, applyDockRecall, closeDockChat, noteDockFocus, patchDockTask, prependDockMessages, replaceDockTask, seedDockBubble, setDockDraft, setDockExpanded, useChatDock, type DockMessage, type DockTask } from "./chatDock.ts";
+import { applyDockAiState, applyDockLiveMessage, applyDockLiveTask, applyDockRead, applyDockRecall, closeDockChat, noteDockFocus, patchDockTask, prependDockMessages, replaceDockTask, seedDockBubble, setDockDraft, setDockExpanded, useChatDock, type DockMessage, type DockTask } from "./chatDock.ts";
 import { StagedPhoto } from "./stagedPhoto.tsx";
 import { showReadMark } from "../readMark.ts";
 import { useTr } from "./language.tsx";
 import { toastFail, toastOk } from "../toast.tsx";
+import { AiHandoffBanner, AiTakeoverControl, isAiHandoffReason, isOpenTaskStatus, type TaskAiState } from "./AiHandoffUi.tsx";
 import { PromotionButton } from "./PromotionButton.tsx";
 
 const OPEN_STATUS = new Set(["ASSIGNED", "IN_PROGRESS", "WAITING_CUSTOMER"]);
@@ -82,6 +83,8 @@ export function ChatDock(props: {
   const tr = useTr();
   const windows = useChatDock();
   const [promo, setPromo] = useState<Record<string, { points: number | null }>>({});
+  const [aiStates, setAiStates] = useState<Record<string, TaskAiState>>({});
+  const [aiBusyId, setAiBusyId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [suggestingId, setSuggestingId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Record<string, { file: File; url: string }>>({});
@@ -113,7 +116,23 @@ export function ChatDock(props: {
         if (event.verify) {
           return;
         }
-        if (scopeRef.current !== "staff" && pageRef.current !== "inbox" && event.sender_type === "customer") {
+        if (typeof event.ai_enabled === "boolean" || event.ai_handoff_reason !== undefined) {
+          setAiStates((current) => {
+            const existing = current[event.task_id];
+            if (!existing) {
+              return current;
+            }
+            return {
+              ...current,
+              [event.task_id]: {
+                ...existing,
+                ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+                ...(event.ai_handoff_reason !== undefined ? { handoff_reason: event.ai_handoff_reason } : {}),
+              },
+            };
+          });
+        }
+        if (scopeRef.current !== "staff" && pageRef.current !== "inbox" && (event.sender_type === "customer" || (event.sender_type === "bot" && event.ai_handoff === true))) {
           seedDockBubble(event);
           return;
         }
@@ -121,7 +140,43 @@ export function ChatDock(props: {
       },
       onRead: (event) => applyDockRead(event.task_id, event.message_ids, event.read_at),
       onRecall: (event) => applyDockRecall(event),
-      onTask: (event) => applyDockLiveTask(event),
+      onTask: (event) => {
+        if (typeof event.ai_enabled === "boolean" || event.ai_handoff_reason !== undefined) {
+          setAiStates((current) => {
+            const existing = current[event.task_id];
+            if (!existing) {
+              return current;
+            }
+            return {
+              ...current,
+              [event.task_id]: {
+                ...existing,
+                ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+                ...(event.ai_handoff_reason !== undefined ? { handoff_reason: event.ai_handoff_reason } : {}),
+              },
+            };
+          });
+        }
+        applyDockLiveTask(event);
+      },
+      onAiState: (event) => {
+        setAiStates((current) => {
+          const existing = current[event.task_id];
+          if (!existing) {
+            return current;
+          }
+          return {
+            ...current,
+            [event.task_id]: {
+              ...existing,
+              ai_enabled: event.ai_enabled,
+              handoff_reason: event.ai_handoff_reason,
+              auto_reply_count: event.auto_reply_count,
+            },
+          };
+        });
+        applyDockAiState(event);
+      },
       onRefresh: () => undefined,
     });
   }, []);
@@ -153,6 +208,25 @@ export function ChatDock(props: {
       ignore = true;
     };
   }, [memberKey]);
+
+  const expandedKey = windows.filter((item) => item.expanded).map((item) => item.task.id).join("|");
+  useEffect(() => {
+    const ids = expandedKey.split("|").filter(Boolean);
+    let ignore = false;
+    for (const id of ids) {
+      void api<TaskAiState>(`/api/v1/tasks/${id}/ai-state`)
+        .then((state) => {
+          if (ignore) {
+            return;
+          }
+          setAiStates((current) => ({ ...current, [id]: state }));
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      ignore = true;
+    };
+  }, [expandedKey]);
 
   if (windows.length === 0) {
     return null;
@@ -316,10 +390,13 @@ export function ChatDock(props: {
       if (staffChatLive()) {
         const ack = await sendStaffReply({ task_id: id, version: task.version, body: text, care_note: note });
         setDockDraft(id, "");
+        setAiStates((current) => (current[id] ? { ...current, [id]: { ...current[id], ai_enabled: false, handoff_reason: "staff_replied" } } : current));
         replaceDockTask({
           ...task,
           version: ack.version || task.version,
           status: ack.task_status || task.status,
+          ai_enabled: false,
+          ai_handoff_reason: "staff_replied",
           messages: task.messages.some((message) => message.id === ack.message_id)
             ? task.messages
             : [...task.messages, { id: ack.message_id, sender_type: "agent", body: text, created_at: new Date().toISOString() }],
@@ -331,11 +408,32 @@ export function ChatDock(props: {
         body: { version: task.version, body: text, care_label: "da_lien_he_lai", care_note: note },
       });
       setDockDraft(id, "");
+      setAiStates((current) => (current[id] ? { ...current, [id]: { ...current[id], ai_enabled: false, handoff_reason: "staff_replied" } } : current));
       await refresh(id);
     } catch (caught) {
       fail(id, caught);
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function toggleDockAi(id: string, next: boolean) {
+    if (aiBusyId) {
+      return;
+    }
+    setAiBusyId(id);
+    try {
+      const updated = await api<TaskAiState>(`/api/v1/tasks/${id}/ai-state`, {
+        method: "PUT",
+        body: { ai_enabled: next },
+      });
+      setAiStates((current) => ({ ...current, [id]: updated }));
+      patchDockTask(id, { ai_enabled: updated.ai_enabled, ai_handoff_reason: updated.handoff_reason });
+      toastOk(next ? tr("Đã bật lại ABCVIP AI cho hội thoại này.", "已重新开启此会话的 ABCVIP AI。") : tr("CSKH đã tiếp quản (ABCVIP AI đã tắt).", "客服已接管（ABCVIP AI 已关闭）。"));
+    } catch (caught) {
+      fail(id, caught);
+    } finally {
+      setAiBusyId(null);
     }
   }
 
@@ -391,10 +489,13 @@ export function ChatDock(props: {
       });
       setDockDraft(id, "");
       clearPhoto(id);
+      setAiStates((current) => (current[id] ? { ...current, [id]: { ...current[id], ai_enabled: false, handoff_reason: "staff_replied" } } : current));
       replaceDockTask({
         ...task,
         version: saved.version || task.version,
         status: saved.status || task.status,
+        ai_enabled: false,
+        ai_handoff_reason: "staff_replied",
         messages: task.messages.some((message) => message.id === saved.message_id)
           ? task.messages
           : [...task.messages, { id: saved.message_id, sender_type: "agent", body: saved.body, created_at: new Date().toISOString(), has_image: true }],
@@ -414,13 +515,18 @@ export function ChatDock(props: {
         const canReopen = props.canUpdate && chat.task.channel === "telegram" && chat.task.status === "COMPLETED" && (props.canManageAny || !chat.task.assignee_user_id || chat.task.assignee_user_id === props.selfId);
         const name = guestName(chat.task, tr);
         const nextStatuses = NEXT_STATUS[chat.task.status] ?? [];
+        const dockAi = aiStates[chat.task.id] ?? null;
+        const effectiveAiEnabled = dockAi ? dockAi.ai_enabled : chat.task.ai_enabled;
+        const effectiveHandoffReason = dockAi ? dockAi.handoff_reason : chat.task.ai_handoff_reason;
+        const isHandoff = isOpenTaskStatus(chat.task.status) && effectiveAiEnabled === false && isAiHandoffReason(effectiveHandoffReason);
+        const showAiControl = Boolean(dockAi?.dify_enabled && dockAi.auto_reply_enabled);
         if (!chat.expanded) {
           return (
             <button
               key={chat.task.id}
               type="button"
-              className={chat.alert ? "chat-dock__bubble chat-dock__bubble--alert" : "chat-dock__bubble"}
-              title={chat.alert ? `${tr("Tin mới", "新消息")} · ${guestWhere(chat.task, tr)}` : guestWhere(chat.task, tr)}
+              className={chat.alert || isHandoff ? "chat-dock__bubble chat-dock__bubble--alert" : "chat-dock__bubble"}
+              title={isHandoff ? `${tr("AI chuyển CSKH", "AI 转人工")} · ${guestWhere(chat.task, tr)}` : chat.alert ? `${tr("Tin mới", "新消息")} · ${guestWhere(chat.task, tr)}` : guestWhere(chat.task, tr)}
               onClick={() => {
                 setDockExpanded(chat.task.id, true);
                 markInboxRead(chat.task.id);
@@ -461,8 +567,16 @@ export function ChatDock(props: {
                 </button>
               </div>
             </header>
-            {(canHandle && nextStatuses.length > 0) || ((canHandle || props.canEditPromotion) && chat.task.member?.id) ? (
+            {(canHandle && (nextStatuses.length > 0 || showAiControl)) || ((canHandle || props.canEditPromotion) && chat.task.member?.id) ? (
               <div className="chat-dock__actions">
+                <AiTakeoverControl
+                  compact
+                  aiState={dockAi}
+                  handoffReason={chat.task.ai_handoff_reason}
+                  canHandle={canHandle}
+                  busy={aiBusyId === chat.task.id}
+                  onToggle={(next) => void toggleDockAi(chat.task.id, next)}
+                />
                 {(canHandle || props.canEditPromotion) && chat.task.member?.id ? (
                   <PromotionButton
                     size="small"
@@ -481,6 +595,14 @@ export function ChatDock(props: {
                 ))}
               </div>
             ) : null}
+            <AiHandoffBanner
+              compact
+              status={chat.task.status}
+              aiEnabled={effectiveAiEnabled}
+              handoffReason={effectiveHandoffReason}
+              autoReplyActive={showAiControl}
+              canTakeover={canHandle}
+            />
             <DockThread
               taskId={chat.task.id}
               messages={chat.task.messages}

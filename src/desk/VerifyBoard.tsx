@@ -7,6 +7,7 @@ import { formatStamp } from "../copy.ts";
 import { Flash, toastOk } from "../toast.tsx";
 import { ErrorAlert } from "../ui.tsx";
 import { ChatBody } from "./ChatBody.tsx";
+import { AiHandoffBanner, AiListBadge, AiTakeoverControl, isAiHandoffReason, isOpenTaskStatus, type TaskAiState } from "./AiHandoffUi.tsx";
 import { StagedPhoto, useStagedPhoto } from "./stagedPhoto.tsx";
 import { bindInboxBoard, markVerifyRead, setVerifyFocus, useVerifyUnread } from "./inboxWatch.ts";
 import { useTr } from "./language.tsx";
@@ -25,6 +26,9 @@ type VerifyItem = {
   station: string | null;
   last_message_body: string | null;
   last_message_sender: string | null;
+  ai_enabled?: boolean;
+  ai_handoff_reason?: string | null;
+  ai_handoff_at?: string | null;
 };
 
 type VerifyMessage = {
@@ -96,6 +100,9 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
   const [account, setAccount] = useState("");
   const [site, setSite] = useState("");
   const [saving, setSaving] = useState(false);
+  const [aiState, setAiState] = useState<TaskAiState | null>(null);
+  const [globalAutoReply, setGlobalAutoReply] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
   const replyRef = useRef("");
   const detailId = useRef<string | null>(null);
@@ -127,7 +134,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
   const load = useCallback(async () => {
     const stamp = ++listStamp.current;
     const pageNo = pageRef.current;
-    const result = await api<{ items: VerifyItem[] }>(`/api/v1/tasks/verify?page=${pageNo}&count=0`);
+    const result = await api<{ items: VerifyItem[]; ai_auto_reply_enabled?: boolean }>(`/api/v1/tasks/verify?page=${pageNo}&count=0`);
     if (stamp !== listStamp.current) {
       return [];
     }
@@ -135,6 +142,9 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
       .map((item) => ({ ...item, status: asStatus(item.status) }))
       .sort((left, right) => Date.parse(right.received_at) - Date.parse(left.received_at));
     setItems(next);
+    if (typeof result.ai_auto_reply_enabled === "boolean") {
+      setGlobalAutoReply(result.ai_auto_reply_enabled);
+    }
     setError(null);
     void api<{ total?: number }>(`/api/v1/tasks/verify?page=${pageNo}&count=1`)
       .then((counted) => {
@@ -170,17 +180,38 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
   }, [failAuth, load, page]);
 
   const readChat = useCallback(async (taskId: string) => {
-    const task = await api<{ version: number; status: string; messages: VerifyMessage[]; older_cursor?: string | null; has_more?: boolean }>(`/api/v1/tasks/${taskId}`);
+    const task = await api<{ version: number; status: string; ai_enabled?: boolean; ai_handoff_reason?: string | null; messages: VerifyMessage[]; older_cursor?: string | null; has_more?: boolean }>(`/api/v1/tasks/${taskId}`);
     if (detailId.current !== taskId) {
       return;
     }
     const status = asStatus(task.status);
     setDetail((current) =>
       current && current.id === taskId
-        ? { ...current, version: task.version, status, messages: task.messages, older_cursor: task.older_cursor ?? null, has_more: task.has_more === true }
+        ? {
+            ...current,
+            version: task.version,
+            status,
+            ...(typeof task.ai_enabled === "boolean" ? { ai_enabled: task.ai_enabled } : {}),
+            ...(task.ai_handoff_reason !== undefined ? { ai_handoff_reason: task.ai_handoff_reason } : {}),
+            messages: task.messages,
+            older_cursor: task.older_cursor ?? null,
+            has_more: task.has_more === true,
+          }
         : current,
     );
-    setItems((current) => current.map((item) => (item.id === taskId ? { ...item, version: task.version, status } : item)));
+    setItems((current) =>
+      current.map((item) =>
+        item.id === taskId
+          ? {
+              ...item,
+              version: task.version,
+              status,
+              ...(typeof task.ai_enabled === "boolean" ? { ai_enabled: task.ai_enabled } : {}),
+              ...(task.ai_handoff_reason !== undefined ? { ai_handoff_reason: task.ai_handoff_reason } : {}),
+            }
+          : item,
+      ),
+    );
   }, []);
 
   async function catchUp(taskId: string) {
@@ -246,6 +277,55 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
   }, [detail?.id]);
 
   useEffect(() => {
+    if (!detail?.id) {
+      setAiState(null);
+      return;
+    }
+    let ignore = false;
+    setAiState((prev) => (prev?.task_id === detail.id ? prev : null));
+    void api<TaskAiState>(`/api/v1/tasks/${detail.id}/ai-state`)
+      .then((state) => {
+        if (!ignore) {
+          setAiState(state);
+          setGlobalAutoReply(Boolean(state.dify_enabled && state.auto_reply_enabled));
+        }
+      })
+      .catch(() => {
+        if (!ignore) {
+          setAiState(null);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [detail?.id]);
+
+  async function toggleVerifyAi(next: boolean) {
+    if (!detail || aiBusy) {
+      return;
+    }
+    setAiBusy(true);
+    setError(null);
+    try {
+      const updated = await api<TaskAiState>(`/api/v1/tasks/${detail.id}/ai-state`, {
+        method: "PUT",
+        body: { ai_enabled: next },
+      });
+      setAiState(updated);
+      setDetail((current) => (current && current.id === detail.id ? { ...current, ai_enabled: updated.ai_enabled, ai_handoff_reason: updated.handoff_reason } : current));
+      setItems((rows) => rows.map((row) => (row.id === detail.id ? { ...row, ai_enabled: updated.ai_enabled, ai_handoff_reason: updated.handoff_reason } : row)));
+      toastOk(next ? tr("Đã bật lại ABCVIP AI cho hội thoại này.", "已重新开启此会话的 ABCVIP AI。") : tr("CSKH đã tiếp quản (ABCVIP AI đã tắt).", "客服已接管（ABCVIP AI 已关闭）。"));
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không đổi được trạng thái AI", "无法更改 AI 状态"), "");
+      if (!failAuth(problem)) {
+        setError(problem);
+      }
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  useEffect(() => {
     return bindInboxBoard({
       onStatus: () => undefined,
       onMessage: (event) => {
@@ -253,7 +333,7 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
           return;
         }
         const known = itemsRef.current.some((row) => row.id === event.task_id);
-        if (!known && event.sender_type === "customer" && pageRef.current === 1) {
+        if (!known && (event.sender_type === "customer" || event.ai_handoff === true) && pageRef.current === 1) {
           void load().catch(() => undefined);
         }
         const status = asStatus(event.task_status || "QUEUED");
@@ -261,22 +341,46 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
           setItems((current) =>
             current.map((row) =>
               row.id === event.task_id
-                ? { ...row, version: event.version || row.version, status, last_message_body: event.body, last_message_sender: event.sender_type }
+                ? {
+                    ...row,
+                    version: event.version || row.version,
+                    status,
+                    last_message_body: event.body,
+                    last_message_sender: event.sender_type,
+                    ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+                    ...(event.ai_handoff_reason !== undefined ? { ai_handoff_reason: event.ai_handoff_reason } : {}),
+                  }
                 : row,
             ),
+          );
+        }
+        if (detailId.current === event.task_id && (typeof event.ai_enabled === "boolean" || event.ai_handoff_reason !== undefined)) {
+          setAiState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+                  ...(event.ai_handoff_reason !== undefined ? { handoff_reason: event.ai_handoff_reason } : {}),
+                }
+              : prev,
           );
         }
         setDetail((current) => {
           if (!current || current.id !== event.task_id) {
             return current;
           }
+          const aiPatch = {
+            ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+            ...(event.ai_handoff_reason !== undefined ? { ai_handoff_reason: event.ai_handoff_reason } : {}),
+          };
           if (current.messages.some((message) => message.id === event.message_id)) {
-            return { ...current, version: event.version || current.version, status };
+            return { ...current, version: event.version || current.version, status, ...aiPatch };
           }
           return {
             ...current,
             version: event.version || current.version,
             status,
+            ...aiPatch,
             last_message_body: event.body,
             last_message_sender: event.sender_type,
             messages: [
@@ -288,6 +392,23 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
       },
       onRead: () => undefined,
       onTask: () => undefined,
+      onAiState: (event) => {
+        setItems((rows) =>
+          rows.map((row) =>
+            row.id === event.task_id ? { ...row, ai_enabled: event.ai_enabled, ai_handoff_reason: event.ai_handoff_reason } : row,
+          ),
+        );
+        setDetail((current) =>
+          current && current.id === event.task_id
+            ? { ...current, ai_enabled: event.ai_enabled, ai_handoff_reason: event.ai_handoff_reason }
+            : current,
+        );
+        setAiState((prev) =>
+          prev && prev.task_id === event.task_id
+            ? { ...prev, ai_enabled: event.ai_enabled, handoff_reason: event.ai_handoff_reason, auto_reply_count: event.auto_reply_count }
+            : prev,
+        );
+      },
       onRecall: (event) => {
         const open = detailRef.current;
         if (!open || open.id !== event.task_id) {
@@ -568,6 +689,9 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
         body: { version: detail.version, body: text, care_label: "da_lien_he_lai", care_note: text.slice(0, 200) },
       });
       writeReply("");
+      setAiState((prev) => (prev ? { ...prev, ai_enabled: false, handoff_reason: "staff_replied" } : prev));
+      setDetail((current) => (current && current.id === taskId ? { ...current, ai_enabled: false, ai_handoff_reason: "staff_replied" } : current));
+      setItems((rows) => rows.map((row) => (row.id === taskId ? { ...row, ai_enabled: false, ai_handoff_reason: "staff_replied" } : row)));
       await catchUp(taskId);
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gửi được tin", "无法发送消息"), "");
@@ -599,6 +723,9 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
       await api(`/api/v1/tasks/${taskId}/images?${params}`, { method: "POST", body: file });
       writeReply("");
       photo.clear();
+      setAiState((prev) => (prev ? { ...prev, ai_enabled: false, handoff_reason: "staff_replied" } : prev));
+      setDetail((current) => (current && current.id === taskId ? { ...current, ai_enabled: false, ai_handoff_reason: "staff_replied" } : current));
+      setItems((rows) => rows.map((row) => (row.id === taskId ? { ...row, ai_enabled: false, ai_handoff_reason: "staff_replied" } : row)));
       await catchUp(taskId);
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không gửi được ảnh", "无法发送图片"), "");
@@ -662,7 +789,13 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
           {!loading && items.length === 0 ? <p className="chat-empty">{tr("Không có hội thoại cần xác minh.", "没有需要验证的会话。")}</p> : null}
           {items.map((row) => {
             const notice = pending.byId.get(row.id);
-            const className = ["chat-list__item", detail?.id === row.id ? "chat-list__item--active" : "", notice ? "chat-list__item--unread" : ""].filter(Boolean).join(" ");
+            const isHandoff = isOpenTaskStatus(row.status) && row.ai_enabled === false && isAiHandoffReason(row.ai_handoff_reason);
+            const className = [
+              "chat-list__item",
+              detail?.id === row.id ? "chat-list__item--active" : "",
+              notice ? "chat-list__item--unread" : "",
+              isHandoff ? "chat-list__item--handoff" : "",
+            ].filter(Boolean).join(" ");
             return (
             <button key={row.id} type="button" className={className} onClick={() => void openChat(row)}>
               <span className="chat-list__body">
@@ -671,6 +804,12 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
                   {notice ? <span className="chat-unread">{notice.count}</span> : <time>{formatStamp(row.received_at)}</time>}
                 </span>
                 <span className="chat-list__preview">{row.last_message_body || enteredAccount(row) || "—"}</span>
+                <AiListBadge
+                  status={row.status}
+                  aiEnabled={row.ai_enabled}
+                  handoffReason={row.ai_handoff_reason}
+                  showAiActive={globalAutoReply}
+                />
                 <span className="chat-list__preview">{row.status === "QUEUED" ? tr("Chưa nhận", "未领取") : tr("Đang xác minh", "正在核验")} · {row.channel === "telegram" ? "Telegram" : "Web"}</span>
               </span>
             </button>
@@ -686,7 +825,21 @@ export function VerifyBoard(props: { onUnauthorized: () => void; onMfaSetup: () 
                   <strong>{reasonText(detail.reason, tr)}</strong>
                   <p className="chat-list__preview">{enteredAccount(detail) ? tr(`Đã nhập: ${enteredAccount(detail)}`, `已填写：${enteredAccount(detail)}`) : tr("Khách chưa nhập tài khoản", "客户还没有填写账号")}</p>
                 </div>
+                <AiTakeoverControl
+                  aiState={aiState && aiState.task_id === detail.id ? aiState : null}
+                  handoffReason={detail.ai_handoff_reason}
+                  canHandle={true}
+                  busy={aiBusy}
+                  onToggle={(next) => void toggleVerifyAi(next)}
+                />
               </header>
+              <AiHandoffBanner
+                status={detail.status}
+                aiEnabled={aiState && aiState.task_id === detail.id ? aiState.ai_enabled : detail.ai_enabled}
+                handoffReason={aiState && aiState.task_id === detail.id ? aiState.handoff_reason : detail.ai_handoff_reason}
+                autoReplyActive={Boolean(aiState && aiState.task_id === detail.id && aiState.dify_enabled && aiState.auto_reply_enabled)}
+                canTakeover={true}
+              />
               <div className="chat-thread" ref={threadRef} onScroll={onThreadScroll}>
                 {detail.has_more ? <p className="chat-empty">{tr("Kéo lên để xem tin cũ", "向上滑动查看更早的消息")}</p> : null}
                 {opening && detail.messages.length === 0 ? <p className="chat-empty">{tr("Đang mở hội thoại…", "正在打开会话…")}</p> : null}

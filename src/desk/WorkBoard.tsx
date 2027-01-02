@@ -1,5 +1,5 @@
-import { MessageOutlined, PictureOutlined, ReloadOutlined, RobotOutlined } from "@ant-design/icons";
-import { Alert, Button, Drawer, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import { BellOutlined, MessageOutlined, PictureOutlined, ReloadOutlined, RobotOutlined } from "@ant-design/icons";
+import { Alert, Button, Drawer, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import type { TableColumnsType } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, toApiUrl } from "../api.ts";
@@ -16,20 +16,10 @@ import { openDockChat, rememberDockChat } from "./chatDock.ts";
 import { PromotionButton } from "./PromotionButton.tsx";
 import { bindInboxBoard, markInboxRead, noteInboxRows, reportTaskRead, sendStaffReply, setInboxFocus, staffChatLive, useInboxUnread } from "./inboxWatch.ts";
 import { showReadMark, withRead } from "../readMark.ts";
+import { AiHandoffBanner, AiListBadge, AiTakeoverControl, isAiHandoffReason, isOpenTaskStatus, type TaskAiState } from "./AiHandoffUi.tsx";
 import type { LiveChatMessage } from "./staffChat.ts";
 
 type TaskStatus = "QUEUED" | "ASSIGNED" | "IN_PROGRESS" | "WAITING_CUSTOMER" | "COMPLETED" | "CANCELLED";
-
-type TaskAiState = {
-  task_id: string;
-  dify_enabled: boolean;
-  auto_reply_enabled: boolean;
-  copilot_enabled: boolean;
-  ai_enabled: boolean;
-  auto_reply_count: number;
-  max_auto_replies: number;
-  handoff_reason: string | null;
-};
 
 type TaskAiSuggestion = {
   answer: string;
@@ -60,6 +50,9 @@ type TaskRow = {
   member?: { id?: string | null; site: string | null } | null;
   client_ip?: string | null;
   client_country?: string | null;
+  ai_enabled?: boolean;
+  ai_handoff_reason?: string | null;
+  ai_handoff_at?: string | null;
 };
 
 type TaskMessage = { id: string; sender_type: string; body: string; created_at: string; has_image?: boolean; image_url?: string; read_at?: string | null };
@@ -224,6 +217,8 @@ export function WorkBoard(props: {
   const [careNote, setCareNote] = useState("");
   const [promo, setPromo] = useState<{ customerId: string; points: number | null } | null>(null);
   const [aiState, setAiState] = useState<TaskAiState | null>(null);
+  const [globalAutoReply, setGlobalAutoReply] = useState(false);
+  const [handoffOnly, setHandoffOnly] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiSuggestBusy, setAiSuggestBusy] = useState(false);
   const [aiSuggestHint, setAiSuggestHint] = useState<string | null>(null);
@@ -333,11 +328,14 @@ export function WorkBoard(props: {
     counted.set("count", "1");
     const stamp = ++listStamp.current;
     try {
-      const result = await api<{ items: TaskRow[] }>(`/api/v1/tasks?${listed.toString()}`);
+      const result = await api<{ items: TaskRow[]; ai_auto_reply_enabled?: boolean }>(`/api/v1/tasks?${listed.toString()}`);
       if (stamp !== listStamp.current) {
         return;
       }
       setItems(result.items);
+      if (typeof result.ai_auto_reply_enabled === "boolean") {
+        setGlobalAutoReply(result.ai_auto_reply_enabled);
+      }
       setError(null);
       void api<{ total?: number }>(`/api/v1/tasks?${counted.toString()}`)
         .then((resultCount) => {
@@ -609,25 +607,43 @@ export function WorkBoard(props: {
               status: asStatus(event.task_status, row.status),
               client_ip: event.client_ip || row.client_ip,
               client_country: event.client_country || row.client_country,
+              ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+              ...(event.ai_handoff_reason !== undefined ? { ai_handoff_reason: event.ai_handoff_reason } : {}),
               last_message: { body: event.body, sender_type: event.sender_type, created_at: event.created_at },
             }
           : row,
       );
     });
+    if (detailRef.current?.id === event.task_id && (typeof event.ai_enabled === "boolean" || event.ai_handoff_reason !== undefined)) {
+      setAiState((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+              ...(event.ai_handoff_reason !== undefined ? { handoff_reason: event.ai_handoff_reason } : {}),
+            }
+          : prev,
+      );
+    }
     setDetail((current) => {
       if (!current || current.id !== event.task_id) {
         return current;
       }
       const statusNext = asStatus(event.task_status, current.status);
       const place = { client_ip: event.client_ip || current.client_ip, client_country: event.client_country || current.client_country };
+      const aiPatch = {
+        ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+        ...(event.ai_handoff_reason !== undefined ? { ai_handoff_reason: event.ai_handoff_reason } : {}),
+      };
       if (current.messages.some((message) => message.id === event.message_id)) {
-        return { ...current, version: event.version || current.version, status: statusNext, ...place };
+        return { ...current, version: event.version || current.version, status: statusNext, ...place, ...aiPatch };
       }
       const next = {
         ...current,
         version: event.version || current.version,
         status: statusNext,
         ...place,
+        ...aiPatch,
         messages: [...current.messages.filter((message) => !message.id.startsWith("preview-")), { id: event.message_id, sender_type: event.sender_type, body: event.body, created_at: event.created_at, has_image: event.has_image, image_url: event.image_url }],
       };
       rememberDetail(next);
@@ -730,13 +746,14 @@ export function WorkBoard(props: {
         writeReply("");
         setAiSuggestHint(null);
         setAiState((prev) => (prev ? { ...prev, ai_enabled: false, handoff_reason: "staff_replied" } : prev));
+        setItems((rows) => rows.map((row) => (row.id === taskId ? { ...row, ai_enabled: false, ai_handoff_reason: "staff_replied" } : row)));
         setDetail((current) => {
           if (!current || current.id !== taskId) {
             return current;
           }
           const message = { id: ack.message_id, sender_type: "agent", body: text, created_at: new Date().toISOString() };
           const messages = current.messages.some((item) => item.id === ack.message_id) ? current.messages : [...current.messages, message];
-          return { ...current, version: ack.version || current.version, status: asStatus(ack.task_status, current.status), messages };
+          return { ...current, version: ack.version || current.version, status: asStatus(ack.task_status, current.status), ai_enabled: false, ai_handoff_reason: "staff_replied", messages };
         });
         await load(status, assigneeId);
         return;
@@ -784,13 +801,16 @@ export function WorkBoard(props: {
       });
       writeReply("");
       photo.clear();
+      setAiSuggestHint(null);
+      setAiState((prev) => (prev ? { ...prev, ai_enabled: false, handoff_reason: "staff_replied" } : prev));
+      setItems((rows) => rows.map((row) => (row.id === taskId ? { ...row, ai_enabled: false, ai_handoff_reason: "staff_replied" } : row)));
       setDetail((current) => {
         if (!current || current.id !== taskId) {
           return current;
         }
         const message = { id: saved.message_id, sender_type: "agent", body: saved.body, created_at: new Date().toISOString(), has_image: true };
         const messages = current.messages.some((item) => item.id === saved.message_id) ? current.messages : [...current.messages, message];
-        return { ...current, version: saved.version || current.version, status: asStatus(saved.status, current.status), messages };
+        return { ...current, version: saved.version || current.version, status: asStatus(saved.status, current.status), ai_enabled: false, ai_handoff_reason: "staff_replied", messages };
       });
       await load(status, assigneeId);
     } catch (caught) {
@@ -953,6 +973,13 @@ export function WorkBoard(props: {
   const canPull = Boolean(canMove && props.scope === "team" && detail && detail.assignee_user_id !== props.selfId);
   const promoForMember = promo && detail?.member?.id === promo.customerId ? promo : null;
   const showPromo = Boolean(detail?.member?.id && (canHandle || props.canEditPromotion));
+  const currentAiState = aiState && detail && aiState.task_id === detail.id ? aiState : null;
+  const handoffCount = items.filter((row) => isOpenTaskStatus(row.status) && row.ai_enabled === false && isAiHandoffReason(row.ai_handoff_reason)).length;
+  const visibleRows = newestFirst(
+    handoffOnly
+      ? items.filter((row) => isOpenTaskStatus(row.status) && row.ai_enabled === false && isAiHandoffReason(row.ai_handoff_reason))
+      : items,
+  );
 
   useEffect(() => {
     if (!chatLayout || !detail?.id) {
@@ -961,11 +988,13 @@ export function WorkBoard(props: {
       return;
     }
     let ignore = false;
+    setAiState((prev) => (prev?.task_id === detail.id ? prev : null));
     setAiSuggestHint(null);
     void api<TaskAiState>(`/api/v1/tasks/${detail.id}/ai-state`)
       .then((state) => {
         if (!ignore) {
           setAiState(state);
+          setGlobalAutoReply(Boolean(state.dify_enabled && state.auto_reply_enabled));
         }
       })
       .catch(() => {
@@ -990,7 +1019,17 @@ export function WorkBoard(props: {
         body: { ai_enabled: next },
       });
       setAiState(updated);
-      toastOk(next ? tr("Đã bật AI tự trả lời hội thoại này.", "已开启此会话的 AI 自动回复。") : tr("Đã tắt AI tự trả lời (CSKH tiếp quản).", "已关闭此会话的 AI 自动回复（人工接管）。"));
+      setDetail((current) =>
+        current && current.id === detail.id
+          ? { ...current, ai_enabled: updated.ai_enabled, ai_handoff_reason: updated.handoff_reason }
+          : current,
+      );
+      setItems((rows) =>
+        rows.map((row) =>
+          row.id === detail.id ? { ...row, ai_enabled: updated.ai_enabled, ai_handoff_reason: updated.handoff_reason } : row,
+        ),
+      );
+      toastOk(next ? tr("Đã bật lại ABCVIP AI cho hội thoại này.", "已重新开启此会话的 ABCVIP AI。") : tr("CSKH đã tiếp quản (ABCVIP AI đã tắt).", "客服已接管（ABCVIP AI 已关闭）。"));
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không đổi được trạng thái AI", "无法更改 AI 状态"), "");
       if (!failAuth(problem)) {
@@ -1066,6 +1105,23 @@ export function WorkBoard(props: {
         setDetail((current) => (current && current.id === event.task_id ? { ...current, messages: withRead(current.messages, event.message_ids, event.read_at) } : current));
       },
       onRecall: (event) => applyRecall(event),
+      onAiState: (event) => {
+        setItems((rows) =>
+          rows.map((row) =>
+            row.id === event.task_id ? { ...row, ai_enabled: event.ai_enabled, ai_handoff_reason: event.ai_handoff_reason } : row,
+          ),
+        );
+        setDetail((current) =>
+          current && current.id === event.task_id
+            ? { ...current, ai_enabled: event.ai_enabled, ai_handoff_reason: event.ai_handoff_reason }
+            : current,
+        );
+        setAiState((prev) =>
+          prev && prev.task_id === event.task_id
+            ? { ...prev, ai_enabled: event.ai_enabled, handoff_reason: event.ai_handoff_reason, auto_reply_count: event.auto_reply_count }
+            : prev,
+        );
+      },
       onTask: () => {
         const view = listRef.current;
         void load(view.status, view.assigneeId).catch(() => undefined);
@@ -1230,6 +1286,15 @@ export function WorkBoard(props: {
             style={{ width: 240 }}
             onChange={(event) => setDraft(event.target.value)}
           />
+          {chatLayout && (handoffCount > 0 || handoffOnly) ? (
+            <Button
+              icon={<BellOutlined />}
+              className={handoffOnly ? "ai-handoff-filter-btn ai-handoff-filter-btn--on" : "ai-handoff-filter-btn"}
+              onClick={() => setHandoffOnly((prev) => !prev)}
+            >
+              {tr(`AI chuyển CSKH (${handoffCount})`, `AI 转人工 (${handoffCount})`)}
+            </Button>
+          ) : null}
           <Button icon={<ReloadOutlined />} onClick={() => void load(status, assigneeId).catch((caught: unknown) => { const problem = caught instanceof ApiError ? caught : new ApiError(0, "network", tr("Không tải được task", "无法加载任务"), ""); if (!failAuth(problem)) setError(problem); })}>
             {tr("Tải lại", "刷新")}
           </Button>
@@ -1251,11 +1316,20 @@ export function WorkBoard(props: {
           <aside className="chat-list">
             {loading && items.length === 0 ? <p className="chat-empty">{tr("Đang tải hội thoại…", "正在加载会话…")}</p> : null}
             {!loading && items.length === 0 ? <p className="chat-empty">{query ? tr("Không có hội thoại khớp.", "没有匹配的会话。") : tr("Chưa có hội thoại.", "还没有会话。")}</p> : null}
-            {newestFirst(items).map((row) => {
+            {!loading && items.length > 0 && visibleRows.length === 0 && handoffOnly ? (
+              <p className="chat-empty">{tr("Không có hội thoại nào đang chờ CSKH tiếp nhận.", "当前没有等待客服接管的 AI 转人工会话。")}</p>
+            ) : null}
+            {visibleRows.map((row) => {
               const when = row.last_message?.created_at || row.received_at;
               const pending = unread.byId.get(row.id);
               const active = detail?.id === row.id;
-              const className = ["chat-list__item", active ? "chat-list__item--active" : "", pending ? "chat-list__item--unread" : ""].filter(Boolean).join(" ");
+              const isHandoff = isOpenTaskStatus(row.status) && row.ai_enabled === false && isAiHandoffReason(row.ai_handoff_reason);
+              const className = [
+                "chat-list__item",
+                active ? "chat-list__item--active" : "",
+                pending ? "chat-list__item--unread" : "",
+                isHandoff ? "chat-list__item--handoff" : "",
+              ].filter(Boolean).join(" ");
               return (
                 <div key={row.id} className="chat-list__row">
                   <button type="button" className={className} onClick={() => void openTask(row.id)}>
@@ -1268,6 +1342,12 @@ export function WorkBoard(props: {
                         {pending ? <span className="chat-unread">{pending.count}</span> : <time>{shortTime(when)}</time>}
                       </span>
                       <span className="chat-list__preview">{pending?.body || row.last_message?.body || tr("Chưa có tin", "暂无消息")}</span>
+                      <AiListBadge
+                        status={row.status}
+                        aiEnabled={row.ai_enabled}
+                        handoffReason={row.ai_handoff_reason}
+                        showAiActive={globalAutoReply}
+                      />
                       <ChatFacts site={row.member?.site} channel={row.channel} assignee={row.assignee_name} status={row.status} hold={row.hold} logos={logos} oversight={oversight} />
                     </span>
                   </button>
@@ -1307,21 +1387,13 @@ export function WorkBoard(props: {
                     </div>
                   </div>
                   <Space wrap>
-                    {aiState?.dify_enabled && aiState.auto_reply_enabled ? (
-                      <Tooltip
-                        title={
-                          aiState.ai_enabled
-                            ? tr(`AI đã tự trả lời ${aiState.auto_reply_count} lượt`, `AI 已自动回复 ${aiState.auto_reply_count} 次`)
-                            : tr(`AI đang tắt (${aiState.handoff_reason || "manual"})`, `AI 已关闭（${aiState.handoff_reason || "manual"}）`)
-                        }
-                      >
-                        <span className="ai-state-pill">
-                          <RobotOutlined />
-                          <span>AI</span>
-                          <Switch size="small" checked={aiState.ai_enabled} loading={aiBusy} disabled={!canHandle} onChange={(checked) => void toggleTaskAi(checked)} />
-                        </span>
-                      </Tooltip>
-                    ) : null}
+                    <AiTakeoverControl
+                      aiState={currentAiState}
+                      handoffReason={detail.ai_handoff_reason}
+                      canHandle={canHandle && open}
+                      busy={aiBusy}
+                      onToggle={(checked) => void toggleTaskAi(checked)}
+                    />
                     <Button size="small" onClick={() => openDockChat(detail, true)}>
                       {tr("Cửa sổ", "窗口")}
                     </Button>
@@ -1365,6 +1437,13 @@ export function WorkBoard(props: {
                     ) : null}
                   </Space>
                 </header>
+                <AiHandoffBanner
+                  status={detail.status}
+                  aiEnabled={currentAiState ? currentAiState.ai_enabled : detail.ai_enabled}
+                  handoffReason={currentAiState ? currentAiState.handoff_reason : detail.ai_handoff_reason}
+                  autoReplyActive={Boolean(currentAiState?.dify_enabled && currentAiState?.auto_reply_enabled)}
+                  canTakeover={canHandle && open}
+                />
                 <div className="chat-thread" ref={threadRef} onScroll={onThreadScroll}>
                   {detail.has_more ? <p className="chat-empty">{tr("Kéo lên để xem tin cũ", "向上滑动查看更早的消息")}</p> : null}
                   {threadLoading === detail.id && detail.messages.length === 0 ? <p className="chat-empty">{tr("Đang tải tin…", "正在加载消息…")}</p> : null}
@@ -1444,7 +1523,7 @@ export function WorkBoard(props: {
                         }}
                       />
                     </label>
-                    {aiState?.dify_enabled && aiState.copilot_enabled ? (
+                    {currentAiState?.dify_enabled && currentAiState.copilot_enabled ? (
                       <Button
                         icon={<RobotOutlined />}
                         loading={aiSuggestBusy}

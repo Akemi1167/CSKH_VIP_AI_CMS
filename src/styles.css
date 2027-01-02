@@ -3840,6 +3840,165 @@ html[data-theme="light"] .quick-chat__jump {
   color: var(--c-fg);
 }
 
+.chat-list__item--handoff {
+  border-left: 3px solid #f59e0b !important;
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.ai-list-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.ai-list-badge--handoff {
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fbbf24;
+}
+
+.ai-list-badge--staff {
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #93c5fd;
+}
+
+.ai-list-badge--ai {
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  color: #86efac;
+}
+
+.ai-handoff-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border-bottom: 1px solid var(--c-border);
+  flex-shrink: 0;
+}
+
+.ai-handoff-banner--compact {
+  padding: 6px 10px;
+  font-size: 11.5px;
+}
+
+.ai-handoff-banner--handoff {
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom-color: rgba(245, 158, 11, 0.4);
+  color: #fde68a;
+}
+
+.ai-handoff-banner--ai {
+  background: rgba(34, 197, 94, 0.09);
+  border-bottom-color: rgba(34, 197, 94, 0.24);
+  color: #bbf7d0;
+}
+
+.ai-takeover-btn--active {
+  border-color: rgba(245, 158, 11, 0.55) !important;
+  background: rgba(245, 158, 11, 0.14) !important;
+  color: #fcd34d !important;
+}
+
+.ai-takeover-btn--active:hover:not(:disabled) {
+  border-color: #f59e0b !important;
+  background: rgba(245, 158, 11, 0.24) !important;
+  color: #fef3c7 !important;
+}
+
+.ai-takeover-btn--handoff {
+  border-color: rgba(245, 158, 11, 0.55) !important;
+  color: #fbbf24 !important;
+}
+
+.ai-takeover-btn--off {
+  border-color: rgba(59, 130, 246, 0.45) !important;
+  color: #93c5fd !important;
+}
+
+.ai-handoff-filter-btn {
+  border-color: rgba(245, 158, 11, 0.55) !important;
+  color: #fbbf24 !important;
+}
+
+.ai-handoff-filter-btn--on {
+  background: rgba(245, 158, 11, 0.22) !important;
+  border-color: #f59e0b !important;
+  color: #fef3c7 !important;
+}
+
+html[data-theme="light"] .ai-handoff-filter-btn {
+  border-color: #f59e0b !important;
+  color: #b45309 !important;
+}
+
+html[data-theme="light"] .ai-handoff-filter-btn--on {
+  background: #fef3c7 !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+}
+
+html[data-theme="light"] .chat-list__item--handoff {
+  background: #fffbeb;
+}
+
+html[data-theme="light"] .ai-list-badge--handoff {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+html[data-theme="light"] .ai-list-badge--staff {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+html[data-theme="light"] .ai-list-badge--ai {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+html[data-theme="light"] .ai-handoff-banner--handoff {
+  background: #fef3c7;
+  border-bottom-color: #fcd34d;
+  color: #92400e;
+}
+
+html[data-theme="light"] .ai-handoff-banner--ai {
+  background: #f0fdf4;
+  border-bottom-color: #bbf7d0;
+  color: #166534;
+}
+
+html[data-theme="light"] .ai-takeover-btn--active {
+  background: #fef3c7 !important;
+  border-color: #f59e0b !important;
+  color: #92400e !important;
+}
+
+html[data-theme="light"] .ai-takeover-btn--handoff {
+  border-color: #f59e0b !important;
+  color: #b45309 !important;
+}
+
+html[data-theme="light"] .ai-takeover-btn--off {
+  border-color: #60a5fa !important;
+  color: #1d4ed8 !important;
+}
+
 .ai-suggest-hint {
   margin: 0 14px 6px;
   font-size: 12px;
