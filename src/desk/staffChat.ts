@@ -23,6 +23,9 @@ export type LiveChatMessage = {
   client_ip?: string | null;
   client_country?: string | null;
   verify?: boolean;
+  ai_enabled?: boolean;
+  ai_handoff?: boolean;
+  ai_handoff_reason?: string | null;
 };
 
 export type LiveChatTask = {
@@ -31,6 +34,15 @@ export type LiveChatTask = {
   version: number;
   customer_ref: string;
   channel: string;
+  ai_enabled?: boolean;
+  ai_handoff_reason?: string | null;
+};
+
+export type LiveTaskAiState = {
+  task_id: string;
+  ai_enabled: boolean;
+  ai_handoff_reason: string | null;
+  auto_reply_count: number;
 };
 
 type Handlers = {
@@ -39,6 +51,7 @@ type Handlers = {
   onRead: (event: { task_id: string; message_ids: string[]; read_at: string }) => void;
   onTask: (task: LiveChatTask) => void;
   onRecall: (event: { message_id: string; task_id: string; version: number; body: string }) => void;
+  onAiState?: (state: LiveTaskAiState) => void;
 };
 
 type Pending = {
@@ -189,6 +202,9 @@ export class StaffChat {
         client_ip: frame.client_ip ?? null,
         client_country: frame.client_country ?? null,
         verify: frame.verify === true,
+        ...(typeof frame.ai_enabled === "boolean" ? { ai_enabled: frame.ai_enabled } : {}),
+        ...(frame.ai_handoff === true ? { ai_handoff: true } : {}),
+        ...(frame.ai_handoff_reason !== undefined ? { ai_handoff_reason: frame.ai_handoff_reason } : {}),
       });
       return;
     }
@@ -199,6 +215,17 @@ export class StaffChat {
         version: frame.version ?? 0,
         customer_ref: frame.customer_ref,
         channel: frame.channel ?? "web_chat",
+        ...(typeof frame.ai_enabled === "boolean" ? { ai_enabled: frame.ai_enabled } : {}),
+        ...(frame.ai_handoff_reason !== undefined ? { ai_handoff_reason: frame.ai_handoff_reason } : {}),
+      });
+      return;
+    }
+    if (frame.type === "ai_state" && frame.task_id && typeof frame.ai_enabled === "boolean") {
+      this.handlers.onAiState?.({
+        task_id: frame.task_id,
+        ai_enabled: frame.ai_enabled,
+        ai_handoff_reason: frame.ai_handoff_reason ?? null,
+        auto_reply_count: typeof frame.auto_reply_count === "number" ? frame.auto_reply_count : 0,
       });
     }
   }
@@ -231,6 +258,10 @@ type Frame = {
   client_ip?: string | null;
   client_country?: string | null;
   verify?: boolean;
+  ai_enabled?: boolean;
+  ai_handoff?: boolean;
+  ai_handoff_reason?: string | null;
+  auto_reply_count?: number;
   message?: string;
   message_ids?: string[];
   read_at?: string;

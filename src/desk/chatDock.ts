@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { deskLang } from "./language.tsx";
 import { withRead } from "../readMark.ts";
-import type { LiveChatMessage, LiveChatTask } from "./staffChat.ts";
+import type { LiveChatMessage, LiveChatTask, LiveTaskAiState } from "./staffChat.ts";
 import { reportTaskRead } from "./inboxWatch.ts";
 
 export type DockMessage = { id: string; sender_type: string; body: string; created_at: string; has_image?: boolean; image_url?: string; read_at?: string | null };
@@ -16,6 +16,9 @@ export type DockTask = {
   assignee_name?: string | null;
   client_ip?: string | null;
   client_country?: string | null;
+  ai_enabled?: boolean;
+  ai_handoff_reason?: string | null;
+  ai_handoff_at?: string | null;
   member?: { id?: string | null; game_account?: string | null; display_name?: string | null; site?: string | null } | null;
   messages: DockMessage[];
   older_cursor?: string | null;
@@ -99,12 +102,14 @@ export function seedDockBubble(event: LiveChatMessage): void {
         channel: event.channel || "web_chat",
         client_ip: event.client_ip,
         client_country: event.client_country,
+        ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+        ...(event.ai_handoff_reason !== undefined ? { ai_handoff_reason: event.ai_handoff_reason } : {}),
         messages: [{ id: event.message_id, sender_type: event.sender_type, body: event.body, created_at: event.created_at, has_image: event.has_image, image_url: event.image_url }],
       },
       expanded: false,
       draft: "",
-      unread: event.sender_type === "customer" ? 1 : 0,
-      alert: event.sender_type === "customer" && focusedDockId !== event.task_id,
+      unread: event.sender_type === "customer" || event.ai_handoff === true ? 1 : 0,
+      alert: (event.sender_type === "customer" || event.ai_handoff === true) && focusedDockId !== event.task_id,
     },
   ]);
 }
@@ -149,7 +154,7 @@ export function setDockDraft(id: string, draft: string): void {
   }
 }
 
-export function patchDockTask(id: string, patch: Partial<Pick<DockTask, "status" | "version">>): void {
+export function patchDockTask(id: string, patch: Partial<Pick<DockTask, "status" | "version" | "ai_enabled" | "ai_handoff_reason">>): void {
   commit(snapshot.map((window) => (window.task.id === id ? { ...window, task: { ...window.task, ...patch } } : window)));
 }
 
@@ -231,8 +236,8 @@ export function applyDockLiveMessage(event: LiveChatMessage): void {
   const messages = exists
     ? window.task.messages
     : [...window.task.messages, { id: event.message_id, sender_type: event.sender_type, body: event.body, created_at: event.created_at, has_image: event.has_image, image_url: event.image_url }];
-  const incoming = event.sender_type === "customer" && !exists;
-  if (incoming && window.expanded && document.hasFocus() && !document.hidden) {
+  const incoming = (event.sender_type === "customer" || (event.sender_type === "bot" && event.ai_handoff === true)) && !exists;
+  if (event.sender_type === "customer" && !exists && window.expanded && document.hasFocus() && !document.hidden) {
     reportTaskRead(event.task_id);
   }
   const mine = focusedDockId === event.task_id;
@@ -249,6 +254,8 @@ export function applyDockLiveMessage(event: LiveChatMessage): void {
       channel: event.channel || window.task.channel,
       client_ip: event.client_ip || window.task.client_ip,
       client_country: event.client_country || window.task.client_country,
+      ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+      ...(event.ai_handoff_reason !== undefined ? { ai_handoff_reason: event.ai_handoff_reason } : {}),
       messages,
     },
   };
@@ -275,6 +282,25 @@ export function applyDockLiveTask(event: LiveChatTask): void {
               version: event.version || window.task.version,
               customer_ref: event.customer_ref || window.task.customer_ref,
               channel: event.channel || window.task.channel,
+              ...(typeof event.ai_enabled === "boolean" ? { ai_enabled: event.ai_enabled } : {}),
+              ...(event.ai_handoff_reason !== undefined ? { ai_handoff_reason: event.ai_handoff_reason } : {}),
+            },
+          }
+        : window,
+    ),
+  );
+}
+
+export function applyDockAiState(event: LiveTaskAiState): void {
+  commit(
+    snapshot.map((window) =>
+      window.task.id === event.task_id
+        ? {
+            ...window,
+            task: {
+              ...window.task,
+              ai_enabled: event.ai_enabled,
+              ai_handoff_reason: event.ai_handoff_reason,
             },
           }
         : window,

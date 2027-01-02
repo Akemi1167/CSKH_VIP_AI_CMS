@@ -26,6 +26,10 @@ export function toastInfo(text: string) {
   emit({ tone: "info", text });
 }
 
+export function toastWarn(text: string) {
+  emit({ tone: "warning", text });
+}
+
 export function toastFail(text: string) {
   emit({ tone: "error", text });
 }
@@ -39,7 +43,7 @@ export function ToastHost() {
       void messageRef.current.open({
         type: toast.tone,
         content: toast.text,
-        duration: toast.tone === "error" ? 6 : 3,
+        duration: toast.tone === "error" || toast.tone === "warning" ? 6 : 3,
       });
     };
     listeners.add(listener);
